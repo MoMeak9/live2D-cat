@@ -57,12 +57,6 @@ function translatePoint(point, x, y) {
   return { x: point.x + x, y: point.y + y };
 }
 
-function translateBounds(bounds, dx, dy) {
-  const { x, y } = translatePoint(bounds, dx, dy);
-  const { width, height } = bounds;
-  return { x, y, left: x, top: y, right: x + width, bottom: y + height, width, height };
-}
-
 function updateMouseOffset() {
   const { horizontal, vertical } = sceneGeometry.mouseTravel;
   const x = Math.round((horizontal.x * mousePosition.x + vertical.x * mousePosition.y) * 100) / 100;
@@ -84,7 +78,7 @@ function animateMouse(timestamp) {
   if (settled) Object.assign(mousePosition, targetMousePosition);
 
   updateMouseOffset();
-  drawDeskPaws(timestamp);
+  drawDeskPaws();
   mouseFrame = settled ? 0 : requestAnimationFrame(animateMouse);
 }
 
@@ -102,10 +96,6 @@ function resizeDeskScene() {
   const height = scene.clientHeight;
   catBounds = pet.getBoundingClientRect();
   const pixelRatio = Math.min(3, window.devicePixelRatio);
-  const backingWidth = Math.round(width * pixelRatio);
-  const backingHeight = Math.round(height * pixelRatio);
-  if (forepawsCanvas.width !== backingWidth) forepawsCanvas.width = backingWidth;
-  if (forepawsCanvas.height !== backingHeight) forepawsCanvas.height = backingHeight;
 
   const backLeft = scenePoint('#desk-back-left');
   const backRight = scenePoint('#desk-back-right');
@@ -121,12 +111,8 @@ function resizeDeskScene() {
     keyboard: {
       left: scenePoint('#left-key-contact'),
       right: scenePoint('#right-key-contact'),
-      bounds: keyboard.getBoundingClientRect(),
     },
-    mouse: {
-      home: mouseHome,
-      bounds: translateBounds(mouse.getBoundingClientRect(), -mouseOffset.x, -mouseOffset.y),
-    },
+    mouseHome,
     mouseTravel: {
       horizontal: translatePoint(scenePoint('#mouse-pad-right'), -padCenter.x, -padCenter.y),
       vertical: translatePoint(scenePoint('#mouse-pad-near'), -padCenter.x, -padCenter.y),
@@ -143,27 +129,13 @@ function resizeDeskScene() {
   drawDeskPaws();
 }
 
-function drawDeskPaws(timestamp = performance.now()) {
+function drawDeskPaws() {
   if (!renderPaws || !sceneGeometry) return;
-  const action = activity?.kind ?? 'rest';
-  const motion = reducedMotion.matches ? 0.67 : 1;
-  const reach = action === 'typing' ? 1 : motion;
-  const { home, bounds } = sceneGeometry.mouse;
   renderPaws({
     ...sceneGeometry,
-    mouse: {
-      home,
-      contact: translatePoint(home, mouseOffset.x, mouseOffset.y),
-      bounds: translateBounds(bounds, mouseOffset.x, mouseOffset.y),
-    },
-    pose: {
-      ...pose,
-      left: { ...pose.left, lift: pose.left.lift * motion, reach: pose.left.reach * reach },
-      right: { ...pose.right, lift: pose.right.lift * motion, reach: pose.right.reach * reach },
-    },
-    action,
-    asleep,
-    time: timestamp / 1000,
+    mouse: { contact: translatePoint(sceneGeometry.mouseHome, mouseOffset.x, mouseOffset.y) },
+    pose,
+    action: activity?.kind ?? 'rest',
   });
 }
 
@@ -256,7 +228,7 @@ function advanceActivity(timestamp) {
     keyboard.toggleAttribute('data-left', pose.left.down);
     keyboard.toggleAttribute('data-right', pose.right.down);
   }
-  drawDeskPaws(timestamp);
+  drawDeskPaws();
   activityFrame = requestAnimationFrame(advanceActivity);
 }
 
@@ -556,9 +528,9 @@ async function startModel() {
   }
 }
 
-async function startDeskPaws() {
+function startDeskPaws() {
   try {
-    renderPaws = await createDeskPaws(forepawsCanvas);
+    renderPaws = createDeskPaws(forepawsCanvas);
     drawDeskPaws();
   } catch (error) {
     console.warn('The foreground paws could not render.', error);
@@ -569,5 +541,5 @@ resizeDeskScene();
 const sceneObserver = new ResizeObserver(resizeDeskScene);
 sceneObserver.observe(scene);
 window.addEventListener('resize', resizeDeskScene);
-void startDeskPaws();
+startDeskPaws();
 void startModel();

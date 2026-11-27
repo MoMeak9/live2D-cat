@@ -1,126 +1,108 @@
-const artUrl = new URL('./assets/desk-paws.png', import.meta.url);
-const restArtUrl = new URL('./assets/desk-rest-paws.png', import.meta.url);
-const restLayoutUrl = new URL('./assets/desk-rest-paws.json', import.meta.url);
-const poseSize = 192;
-const restPoseSize = 256;
-const toes = { x: 96, y: 174 };
-const poses = { rest: 0, lifted: 1, forward: 2, pressed: 3 };
-const maximumAngle = Math.PI * 0.18;
+// Each cel is its own short, hand-drawn shape. The last implicit edge is
+// left uninked on cuffs so they meet the cat without a line across the wrist.
+const drawings = {
+  grip: {
+    outline: 'M 4 -30 Q 7 -28 7 -23 Q 7 -17 5 -14 Q 10 -13 10 -8 Q 10 -3 6 -1 Q 3 2 -2 1 Q -8 2 -11 -3 Q -13 -8 -10 -12 Q -7 -17 -6 -23 Q -6 -27 -5 -30',
+    marking: 'M -15 -12 Q -9 -15 -3 -12 Q 3 -11 12 -15 L 14 5 H -15 Z',
+    toes: 'M -5 -7 Q -6 -3 -4 0 M 2 -7 Q 2 -3 4 0',
+  },
+  curl: {
+    outline: 'M 3 -19 Q 8 -17 8 -10 Q 12 -8 10 -3 Q 8 2 3 2 Q -2 4 -6 1 Q -11 0 -12 -5 Q -12 -11 -7 -13 Q -5 -17 -5 -20',
+    marking: 'M -15 -10 Q -8 -13 -2 -10 Q 6 -7 11 -13 L 16 6 H -15 Z',
+    toes: 'M -5 -6 Q -6 -2 -4 1 M 2 -5 Q 2 -1 4 1',
+  },
+  hover: {
+    outline: 'M 4 -19 Q 8 -16 8 -11 Q 12 -9 12 -5 Q 12 -1 7 1 Q 3 4 -1 2 Q -6 3 -10 0 Q -14 -3 -12 -8 Q -11 -11 -7 -12 Q -5 -16 -5 -19',
+    marking: 'M -16 -11 Q -10 -13 -4 -11 Q 4 -8 12 -12 L 15 6 H -16 Z',
+    toes: 'M -5 -6 Q -6 -2 -4 1 M 3 -6 Q 3 -2 5 1',
+  },
+  press: {
+    outline: 'M 5 -21 Q 8 -17 9 -10 Q 14 -9 14 -4 Q 14 0 9 1 Q 4 4 0 2 Q -5 4 -10 1 Q -15 0 -15 -5 Q -14 -10 -9 -11 Q -7 -15 -5 -21',
+    marking: 'M -17 -10 Q -11 -13 -4 -9 Q 4 -7 14 -11 L 17 6 H -17 Z',
+    toes: 'M -6 -5 Q -7 -1 -5 2 M 3 -5 Q 4 -1 6 1',
+  },
+};
 
-function mixPoint(start, end, ratio) {
-  return {
-    x: start.x + (end.x - start.x) * ratio,
-    y: start.y + (end.y - start.y) * ratio,
-  };
+function compileDrawings() {
+  return Object.fromEntries(Object.entries(drawings).map(([name, drawing]) => [
+    name,
+    {
+      outline: new Path2D(drawing.outline),
+      marking: new Path2D(drawing.marking),
+      toes: new Path2D(drawing.toes),
+    },
+  ]));
 }
 
-function getPaw({ pose, action, mouse, keyboard, desk, side }) {
+function getPaw(scene, side) {
+  const { pose, action, mouse, keyboard, desk, width } = scene;
   const left = side === 'left';
-  const state = pose[side];
-  const root = left ? desk.leftPawRoot : desk.rightPawRoot;
-  const resting = left ? mouse.contact : (desk.rightRest ?? keyboard.right);
-  const home = left ? (mouse.home ?? mouse.contact) : resting;
-  const rest = {
-    art: left ? 'grip' : 'curl',
-    root: { x: root.x + (left ? 1 : 3), y: root.y - (left ? 10 : 13) },
-    contact: resting,
-    home,
-  };
-  const lift = state.lift;
-  const reach = state.reach;
+  const cel = pose[side].cel;
+  const unit = width / 340;
 
-  if (action === 'typing') {
+  if (action === 'typing' && cel === 'tuck') return null;
+  if (action === 'typing' && (cel === 'hover' || cel === 'press')) {
     const key = keyboard[side];
-    const approach = state.down ? 1 : Math.min(1, reach / 0.92);
-    const contact = mixPoint(resting, key, approach);
-    const workingRoot = mixPoint(root, { x: key.x - (left ? 22 : 16), y: root.y }, approach * 0.7);
-    contact.y -= state.down ? 0 : lift * 20;
-    if (approach < 0.12 && lift < 0.16) return { ...rest, contact };
-    const art = state.down ? poses.pressed : lift > 0.16 ? poses.lifted : poses.rest;
-    return { art, root: workingRoot, contact, lift };
-  }
-
-  if (action === 'stretch') {
-    if (reach < 0.10 && lift < 0.14) return rest;
-    const contact = {
-      x: resting.x + (left ? -1 : 1) * reach * 9,
-      y: resting.y + reach * (left ? 15 : 21) - lift * (left ? 16 : 12),
+    return {
+      drawing: cel,
+      x: key.x,
+      y: key.y - (cel === 'hover' ? 5 * unit : 0),
+      angle: left ? -0.04 : -0.10,
     };
-    const art = reach > 0.38 ? poses.forward : lift > 0.19 ? poses.lifted : poses.rest;
-    return { art, root, contact, lift };
   }
 
-  return rest;
+  if (action === 'stretch' && (cel === 'tuck' || cel === 'reach')) {
+    const wrist = left ? desk.leftPawRoot : desk.rightPawRoot;
+    return {
+      drawing: cel === 'reach' ? 'hover' : 'curl',
+      x: wrist.x + (left ? -5 : 8) * unit,
+      y: wrist.y + (cel === 'reach' ? 14 : 4) * unit,
+      angle: left ? 0.10 : -0.06,
+    };
+  }
+
+  if (left) {
+    return {
+      drawing: 'grip',
+      x: mouse.contact.x,
+      y: mouse.contact.y,
+      angle: 0.50,
+    };
+  }
+  return { drawing: 'curl', x: desk.rightRest.x, y: desk.rightRest.y, angle: 0.06 };
 }
 
-function drawPaw(context, image, paw, scale, flip) {
-  const { contact, root, art, lift } = paw;
-  // The art is always oriented from its upper wrist toward the near desk
-  // edge. The authored frames are rotated as a whole around the toe point.
-  const angle = Math.max(-maximumAngle, Math.min(maximumAngle,
-    Math.atan2(root.x - contact.x, Math.max(12, contact.y - root.y))));
+function drawPaw(context, cels, paw, scale) {
+  if (!paw) return;
+
+  const { outline, marking, toes } = cels[paw.drawing];
   context.save();
-  context.translate(contact.x, contact.y);
-  context.rotate(angle);
-  context.fillStyle = `rgba(60, 40, 28, ${0.17 - Math.min(lift, 1) * 0.09})`;
-  context.filter = 'blur(2px)';
-  context.beginPath();
-  context.ellipse(1, 0, 40 * scale, 12 * scale, 0, 0, Math.PI * 2);
-  context.fill();
-  context.filter = 'none';
-  if (flip) context.scale(-1, 1);
-  context.drawImage(image, art * poseSize, 0, poseSize, poseSize,
-    -toes.x * scale, -toes.y * scale, poseSize * scale, poseSize * scale);
+  context.translate(paw.x, paw.y);
+  context.rotate(paw.angle);
+  context.scale(scale, scale);
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+  context.fillStyle = '#f1d6bc';
+  context.fill(outline);
+
+  context.save();
+  context.clip(outline);
+  context.fillStyle = '#a67a6c';
+  context.fill(marking);
+  context.restore();
+
+  context.strokeStyle = '#57382e';
+  context.lineWidth = 1.25;
+  context.stroke(outline);
+  context.lineWidth = 0.95;
+  context.stroke(toes);
   context.restore();
 }
 
-function concealWristsBehindDesk(context, scene) {
-  const { backLeft, backRight } = scene.desk;
-  const slope = (backRight.y - backLeft.y) / (backRight.x - backLeft.x);
-  const edge = context.createLinearGradient(
-    backLeft.x, backLeft.y - 6,
-    backLeft.x - slope * 9, backLeft.y + 3,
-  );
-  edge.addColorStop(0, 'transparent');
-  edge.addColorStop(1, '#fff');
-  // The paws can overlap the desk lip while their soft upper seams stay
-  // hidden with the body on the far side.
-  context.globalCompositeOperation = 'destination-in';
-  context.fillStyle = edge;
-  context.fillRect(0, 0, scene.width, scene.height);
-  context.globalCompositeOperation = 'source-over';
-}
-
-function drawRestingPaw(context, image, layout, { art, root, contact, home }) {
-  const { column, root: [rootX, rootY], tip: [toeX, toeY] } = layout[art];
-  const wrist = { x: rootX - toeX, y: rootY - toeY };
-  const scale = Math.hypot(root.x - home.x, root.y - home.y) / Math.hypot(wrist.x, wrist.y);
-  const angle = Math.atan2(root.y - contact.y, root.x - contact.x) - Math.atan2(wrist.y, wrist.x);
-  context.save();
-  context.translate(contact.x, contact.y);
-  context.rotate(angle);
-  context.drawImage(image, column * restPoseSize, 0, restPoseSize, restPoseSize,
-    -toeX * scale, -toeY * scale, restPoseSize * scale, restPoseSize * scale);
-  context.restore();
-}
-
-function loadImage(url) {
-  const image = new Image();
-  image.src = url.href;
-  return image.decode().then(() => image);
-}
-
-export async function createDeskPaws(canvas) {
-  const [image, restImage, layout] = await Promise.all([
-    loadImage(artUrl),
-    loadImage(restArtUrl),
-    fetch(restLayoutUrl).then((response) => {
-      if (!response.ok) throw new Error('Could not load resting paw landmarks');
-      return response.json();
-    }),
-  ]);
+export function createDeskPaws(canvas) {
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Could not initialize the desk paw canvas');
+  const cels = compileDrawings();
   return (scene) => {
     const { width, height, pixelRatio } = scene;
     const pixelsWide = Math.round(width * pixelRatio);
@@ -129,15 +111,8 @@ export async function createDeskPaws(canvas) {
     if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     context.clearRect(0, 0, width, height);
-    const scale = width / 340 * 0.39;
-    const left = getPaw({ ...scene, side: 'left' });
-    const right = getPaw({ ...scene, side: 'right' });
-    if (typeof left.art === 'number') drawPaw(context, image, left, scale, false);
-    if (typeof right.art === 'number') drawPaw(context, image, right, scale, true);
-    concealWristsBehindDesk(context, scene);
-    // The curved gripping wrist is painted all the way back into the chest.
-    // Its own feathered cuff stays visible above the lip as the mouse moves.
-    if (typeof left.art === 'string') drawRestingPaw(context, restImage, layout, left);
-    if (typeof right.art === 'string') drawRestingPaw(context, restImage, layout, right);
+    const scale = width / 340;
+    drawPaw(context, cels, getPaw(scene, 'left'), scale);
+    drawPaw(context, cels, getPaw(scene, 'right'), scale);
   };
 }

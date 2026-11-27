@@ -1,30 +1,29 @@
-export const typingDuration = 4980;
-export const stretchDuration = 2540;
+export const typingDuration = 3360;
+export const stretchDuration = 1430;
 
-// Arrival time, lift before contact, and how far the paw reaches for the key.
-const leftKeystrokes = [
-  [1020, 0.3, 0.98],
-  [1430, 0.4, 1],
-  [1810, 0.33, 0.99],
-  [2345, 0.41, 0.995],
-  [2700, 0.3, 0.98],
-  [3230, 0.35, 0.99],
-  [3650, 0.37, 1],
-  [3980, 0.28, 0.98],
-];
-const rightKeystrokes = [
-  [1230, 0.33, 0.99],
-  [1610, 0.38, 0.995],
-  [2020, 0.32, 0.975],
-  [2520, 0.36, 0.985],
-  [2940, 0.41, 1],
-  [3420, 0.34, 0.985],
-  [3840, 0.32, 0.99],
-];
+const cels = {
+  rest: { cel: 'rest', down: false },
+  tuck: { cel: 'tuck', down: false },
+  hover: { cel: 'hover', down: false },
+  press: { cel: 'press', down: true },
+  reach: { cel: 'reach', down: false },
+};
 
-function mix(from, to, ratio) {
-  return from + (to - from) * ratio;
-}
+const leftHand = {
+  tuckAt: 175,
+  hoverAt: 300,
+  withdrawAt: 2890,
+  restAt: 3020,
+  taps: [[510, 90], [1070, 85], [1870, 95], [2420, 85]],
+};
+
+const rightHand = {
+  tuckAt: 265,
+  hoverAt: 400,
+  withdrawAt: 3020,
+  restAt: 3160,
+  taps: [[760, 85], [1320, 105], [2120, 85], [2690, 95]],
+};
 
 function ease(time, from, to) {
   const ratio = Math.min(1, Math.max(0, (time - from) / (to - from)));
@@ -35,68 +34,46 @@ function envelope(time, start, ready, release, end) {
   return ease(time, start, ready) * (1 - ease(time, release, end));
 }
 
-function typingPaw(time, delay, keystrokes) {
-  const extend = envelope(time - delay, 130, 825, 4120, 4700);
-  const rise = envelope(time - delay, 100, 355, 505, 825);
-  const drawBack = envelope(time - delay, 4110, 4360, 4420, 4680);
-  const hovering = extend * 0.28;
-  const baseReach = extend * 0.81;
-  const stroke = keystrokes.find(([contact]) => time >= contact - 169 && time <= contact + 154);
-
-  if (!stroke) {
-    return { lift: hovering + rise * 0.26 + drawBack * 0.27, reach: baseReach, down: false };
-  }
-
-  const [contact, height, depth] = stroke;
-  const offset = time - contact;
-  const backswing = mix(hovering, height, ease(offset, -169, -69));
-  const land = mix(backswing, 0.045, ease(offset, -69, 4));
-  return {
-    lift: mix(land, hovering, ease(offset, 38, 154)),
-    reach: mix(baseReach, depth, envelope(offset, -129, -9, 38, 154)),
-    down: offset >= 0 && offset <= 65,
-  };
+function typingPaw(time, hand) {
+  if (time < hand.tuckAt || time >= hand.restAt) return cels.rest;
+  if (time < hand.hoverAt || time >= hand.withdrawAt) return cels.tuck;
+  return hand.taps.some(([at, hold]) => time >= at && time < at + hold) ? cels.press : cels.hover;
 }
 
 export function typingPose(time) {
-  const left = typingPaw(time, 0, leftKeystrokes);
-  const right = typingPaw(time, 90, rightKeystrokes);
-  const attention = envelope(time, 25, 565, 4150, 4830);
-  const glanceUp = envelope(time, 2055, 2220, 2260, 2430);
+  const left = typingPaw(time, leftHand);
+  const right = typingPaw(time, rightHand);
+  const attention = envelope(time, 95, 405, 2930, 3330);
+  const pause = envelope(time, 1470, 1600, 1720, 1850);
   return {
     left,
     right,
-    focus: attention * (0.88 - glanceUp * 0.41),
-    focusX: (right.reach - left.reach) * 0.14,
-    headNod: attention * (0.33 + (Number(left.down) + Number(right.down)) * 0.014),
-    bodyLean: attention * 0.32,
+    focus: attention * (0.72 - pause * 0.22),
+    focusX: (Number(right.down) - Number(left.down)) * 0.055,
+    headNod: attention * 0.16,
+    bodyLean: attention * 0.15,
     squint: 0,
   };
 }
 
-function stretchPaw(time, depth) {
-  const bend = envelope(time, 165, 465, 590, 1085);
-  const project = envelope(time, 415, 1040, 1510, 2110);
-  const foldBack = envelope(time, 1430, 1760, 1870, 2240);
-  return {
-    lift: depth * (bend * 0.75 + project * 0.48 + foldBack * 0.49),
-    reach: depth * project,
-    down: false,
-  };
+function stretchPaw(time) {
+  if (time < 85 || time >= 1180) return cels.rest;
+  if (time < 355 || time >= 795) return cels.tuck;
+  return cels.reach;
 }
 
 export function stretchPose(time, side) {
   const pair = side === 'pair';
-  const left = stretchPaw(time, side === 'right' ? 0 : 0.99);
-  const right = stretchPaw(time - 125, side === 'left' ? 0 : 0.97);
-  const effort = envelope(time, 140, 920, 1485, 2235);
+  const left = side === 'right' ? cels.rest : stretchPaw(time);
+  const right = side === 'left' ? cels.rest : stretchPaw(time - (pair ? 115 : 0));
+  const effort = envelope(time, 85, 370, pair ? 890 : 790, pair ? 1370 : 1230);
   return {
     left,
     right,
-    focus: effort * 0.15,
-    focusX: (right.reach - left.reach) * 0.22,
-    headNod: effort * (pair ? 0.19 : 0.14),
-    bodyLean: effort * (pair ? 0.33 : 0.22),
-    squint: envelope(time, 530, 1030, 1350, 1720) * (pair ? 0.41 : 0.29),
+    focus: effort * 0.13,
+    focusX: (Number(right.cel === 'reach') - Number(left.cel === 'reach')) * 0.11,
+    headNod: effort * 0.11,
+    bodyLean: effort * (pair ? 0.19 : 0.13),
+    squint: effort * (pair ? 0.29 : 0.23),
   };
 }

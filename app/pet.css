@@ -194,7 +194,7 @@ body,
 }
 
 .press-key-left { left: 21%; }
-.press-key-right { left: 55%; }
+.press-key-right { left: 42%; }
 
 .keyboard[data-left] .press-key-left,
 .keyboard[data-right] .press-key-right {

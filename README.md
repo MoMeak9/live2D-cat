@@ -15,8 +15,8 @@
 - **拖动**猫咪可以挪位置。
 - **单击**可以摸摸它，猫咪会冒出爱心。
 - **双击**或聚焦后按 **N**，可以让它打盹或醒来。
-- 从爪印菜单选择 **让暹暹敲键盘**，或聚焦后按 **T**，它会低头伸爪，轮流按键，然后收回前爪。
-- 从爪印菜单选择 **让暹暹伸伸爪**，或聚焦后按 **S**，可以让它伸出前爪再慢慢收回来。
+- 从爪印菜单选择 **让暹暹敲键盘**，或聚焦后按 **T**，它会在两个固定键位交替轻点，停一拍再接着敲。
+- 从爪印菜单选择 **让暹暹伸伸爪**，或聚焦后按 **S**，可以让它收爪、探一下，再回到原位。
 - **右键**点击猫咪能打开菜单，聚焦后按 **Esc** 可以暂时隐藏。
 
 ## 本地构建
@@ -31,6 +31,6 @@ npm run build:mac
 
 DMG 位于 `dist/`。如需单独打包指定架构，可以执行 `npm run build:mac -- arm64` 或 `npm run build:mac -- x64`。
 
-`app/assets/siamese.png`、`app/assets/keyboard.png` 和 `app/assets/desk-mouse.png` 是用内置 ImageGen 创作的暹罗猫、键盘和鼠标。桌前两只前爪分别使用独立画好的抬爪、前伸和按下姿势，由鼠标和键帽的实际位置决定落点。用安装了 Pillow 的 Python 运行 `python3 rig/prepare-desk-paws.py` 即可重建猫咪、道具和前爪贴图。原图与生成提示词见 [rig/art/README.md](rig/art/README.md)。
+`app/assets/siamese.png`、`app/assets/keyboard.png` 和 `app/assets/desk-mouse.png` 是用内置 ImageGen 创作的暹罗猫、键盘和鼠标。前爪采用独立的卡通轮廓，鼠标上的左爪和鼠标使用同一个移动偏移。按键采用定点的抬爪、落爪姿势。用安装了 Pillow 的 Python 运行 `python3 rig/prepare-desk-art.py` 可以重建猫咪和道具贴图。原图与生成提示词见 [rig/art/README.md](rig/art/README.md)。
 
 修改 Cubism 绑定时，使用 Rust 工具链运行 `rig/build-model.sh` 重建 `.moc3`。运行时使用官方 Cubism Core，第三方说明见 `app/THIRD-PARTY-NOTICES.txt`。[Cubism Core](https://docs.live2d.com/en/cubism-sdk-manual/cubism-core/) · [Ayatsuri2D 导出工具](https://github.com/Ayatsuri2D/ayatsuri_2d/blob/170d889986ede267ace09ee388bca05c8788f9b7/LICENSING.md)
