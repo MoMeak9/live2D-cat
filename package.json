@@ -1,0 +1,17 @@
+{
+  "name": "siamese-desktop-pet",
+  "productName": "暹暹",
+  "version": "0.3.0",
+  "description": "一只会呼吸、眨眼和摆尾的暹罗猫桌面宠物",
+  "private": true,
+  "main": "app/main.cjs",
+  "scripts": {
+    "postinstall": "node scripts/prepare-cubism.mjs",
+    "start": "electron .",
+    "build:mac": "node scripts/build-mac.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "electron": "45.5.0"
+  }
+}

@@ -1,0 +1,9 @@
+[package]
+name = "siamese-cubism-rig"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ayatsuri-format = { path = "ayatsuri/crates/format" }
+ayatsuri-import = { path = "ayatsuri/crates/import", default-features = false }

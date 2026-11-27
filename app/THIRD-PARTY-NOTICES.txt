@@ -1,0 +1,8 @@
+Live2D Cubism Core for Web
+Copyright (C) 2019 Live2D Inc. All rights reserved.
+The bundled live2dcubismcore.min.js is redistributable code under the
+Live2D Proprietary Software License Agreement.
+https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html
+https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_cn.html
+
+Electron and Chromium license notices are included with the app bundle.
