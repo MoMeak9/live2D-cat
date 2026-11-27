@@ -152,37 +152,74 @@ fn head_pose(x: f32, y: f32, keys: &[f32]) -> (f32, f32) {
     )
 }
 
-fn blink_displacement(x: f32, y: f32, center_x: f32, center_y: f32, tilt: f32) -> f32 {
-    let horizontal = 1.0 - smoothstep(46.0, 73.0, (x - center_x).abs());
-    let eye_line = center_y + (x - center_x) * tilt;
-    let offset = y - eye_line;
-    let extent = 47.0;
-    let compression = 0.991;
-    let displaced = if offset.abs() <= extent {
-        offset * compression
-    } else {
-        extent.copysign(offset) * compression * (1.0 - smoothstep(extent, 87.0, offset.abs()))
-    };
-    -horizontal * displaced
+struct Eye {
+    center: (f32, f32),
+    radius: (f32, f32),
+    crease_tilt: f32,
 }
 
-fn iris_weight(x: f32, y: f32, center_x: f32, center_y: f32) -> f32 {
-    let dx = (x - center_x) / 43.0;
-    let dy = (y - center_y) / 37.0;
-    1.0 - smoothstep(0.16, 1.05, dx.hypot(dy))
+const EYES: [Eye; 2] = [
+    Eye {
+        center: (302.0, 384.5),
+        radius: (45.0, 41.5),
+        crease_tilt: 0.10,
+    },
+    Eye {
+        center: (504.0, 387.5),
+        radius: (44.0, 40.5),
+        crease_tilt: -0.10,
+    },
+];
+
+fn blink_displacement(x: f32, y: f32, eye: &Eye) -> f32 {
+    let (cx, cy) = eye.center;
+    let (rx, ry) = eye.radius;
+    let dx = x - cx;
+    let corner = if dx * eye.crease_tilt < 0.0 {
+        64.0
+    } else {
+        51.0
+    };
+    let horizontal = 1.0 - smoothstep(corner, corner + 17.0, dx.abs());
+    let crease = cy + 7.0 + dx * eye.crease_tilt + 11.0 * (dx / 66.0).powi(2);
+    let offset = y - crease;
+    let distance = offset.abs();
+
+    // Fold the colored iris into the upper ink stroke, preserving a readable
+    // curved lid line. Leave more thickness in the ink than in the iris.
+    let iris_radius = ry * (1.0 - (dx / (rx + 4.0)).powi(2)).max(0.0).sqrt();
+    let iris_edge = cy + iris_radius.copysign(offset);
+    let iris_extent = (iris_edge - crease).abs().max(27.0) + 2.0;
+    let ink_extent = iris_extent + 11.0;
+    let displacement = if distance <= iris_extent {
+        distance * 0.992
+    } else if distance <= ink_extent {
+        iris_extent * 0.992 + (distance - iris_extent) * 0.66
+    } else {
+        let full_displacement = iris_extent * 0.992 + 11.0 * 0.66;
+        let fade = if offset < 0.0 { 28.0 } else { 13.0 };
+        full_displacement * (1.0 - smoothstep(ink_extent, ink_extent + fade, distance))
+    };
+    -horizontal * displacement.copysign(offset)
+}
+
+fn iris_weight(x: f32, y: f32, eye: &Eye) -> f32 {
+    let dx = (x - eye.center.0) / eye.radius.0;
+    let dy = (y - eye.center.1) / eye.radius.1;
+    1.0 - smoothstep(0.13, 1.08, dx.hypot(dy))
 }
 
 fn eyes_pose(x: f32, y: f32, keys: &[f32]) -> (f32, f32) {
-    let (left_x, left_y) = (303.0, 366.0);
-    let (right_x, right_y) = (500.0, 372.0);
-    let iris = iris_weight(x, y, left_x, left_y) + iris_weight(x, y, right_x, right_y);
+    let iris: f32 = EYES.iter().map(|eye| iris_weight(x, y, eye)).sum();
     let blink = keys[2];
-    let look = iris * (1.0 - blink);
-    let close = blink_displacement(x, y, left_x, left_y, 0.082)
-        + blink_displacement(x, y, right_x, right_y, -0.082);
+    // A diagonal keyform moves one pupil-translation distance along the two
+    // axes, keeping the compressed edge under the fixed eyelid fold-free.
+    let gaze_length = keys[0].hypot(keys[1]).max(1.0);
+    let look = iris * (1.0 - blink) / gaze_length;
+    let close: f32 = EYES.iter().map(|eye| blink_displacement(x, y, eye)).sum();
     (
-        x + keys[0] * 16.0 * look,
-        y + keys[1] * 12.0 * look + blink * close,
+        x + keys[0] * 21.5 * look,
+        y + keys[1] * 14.5 * look + blink * close,
     )
 }
 
@@ -199,7 +236,7 @@ fn mesh_axis(size: u32, detailed: &[(std::ops::Range<u32>, usize)]) -> Vec<f32> 
 
 fn cat_mesh() -> ArtMesh {
     let columns = mesh_axis(WIDTH as u32, &[(220..575, 5)]);
-    let rows = mesh_axis(HEIGHT as u32, &[(273..465, 5), (740..1280, 35)]);
+    let rows = mesh_axis(HEIGHT as u32, &[(284..485, 5), (740..1280, 35)]);
     let count = columns.len() * rows.len();
     let axes = [(EYE_X, TURN), (EYE_Y, TURN), (BLINK, AMOUNT)];
     let binding = binding(&axes);

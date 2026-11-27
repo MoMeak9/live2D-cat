@@ -83,6 +83,7 @@ function movePet(position) {
 
 function fitPet() {
   movePet(fitToWorkArea(petWindow.getBounds()));
+  publishCursorPosition(true);
   saveSettings();
 }
 
@@ -126,9 +127,16 @@ function publishCursorPosition(force = false) {
   const cursor = screen.getCursorScreenPoint();
   const { x, y } = petWindow.getContentBounds();
   const point = { x: cursor.x - x, y: cursor.y - y };
-  if (!force && lastCursor?.x === point.x && lastCursor.y === point.y) return;
-  lastCursor = point;
-  petWindow.webContents.send('pet:cursor-moved', point);
+  if (!force && lastCursor?.x === point.x && lastCursor.y === point.y
+    && lastCursor.screenX === cursor.x && lastCursor.screenY === cursor.y) return;
+  lastCursor = { ...point, screenX: cursor.x, screenY: cursor.y };
+  const { bounds } = screen.getDisplayNearestPoint(cursor);
+  const normalize = (position, start, size) => Math.max(0, Math.min(1, (position - start) / Math.max(1, size - 1)));
+  petWindow.webContents.send('pet:cursor-moved', {
+    ...point,
+    screenU: normalize(cursor.x, bounds.x, bounds.width),
+    screenV: normalize(cursor.y, bounds.y, bounds.height),
+  });
 }
 
 function startCursorTracking() {

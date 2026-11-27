@@ -1,4 +1,5 @@
 """Pack independently painted desk paw poses with a common front-toe pivot."""
+import json
 from pathlib import Path
 from PIL import Image, ImageChops
 
@@ -44,3 +45,53 @@ for index, (cell, paw_width) in enumerate(zip(cells, [105, 103, 109, 116], stric
         TOES[1] - round((toe_y - crop_top) * scale),
     ))
 atlas.save(TARGET, optimize=True)
+
+# These two paintings show the side of a reaching wrist and a relaxed curl.
+# Their shoulder and toe landmarks determine the rigid attachment at runtime.
+rests = Image.open(ROOT / "art" / "desk-rest-paws.png").convert("RGBA")
+rest_atlas = Image.new("RGBA", (512, 256))
+layouts = {}
+for index, (name, bounds, root, tip) in enumerate([
+    ("grip", (138, 47, 1046, 728), (880, 204), (245, 670)),
+    ("curl", (316, 879, 728, 1310), (564, 961), (471, 1256)),
+]):
+    frame = rests.crop(bounds)
+    scale = min(232 / frame.width, 232 / frame.height)
+    frame = frame.resize(
+        (round(frame.width * scale), round(frame.height * scale)),
+        Image.Resampling.LANCZOS,
+    )
+    fade = Image.new("L", (1, frame.height))
+    fade.putdata([round(255 * min(1, y / 41)) for y in range(frame.height)])
+    frame.putalpha(ImageChops.multiply(frame.getchannel("A"), fade.resize(frame.size)))
+    rest_atlas.alpha_composite(frame, (index * 256 + 12, 12))
+    layouts[name] = {
+        "column": index,
+        "root": [round((root[0] - bounds[0]) * scale + 12, 2),
+                 round((root[1] - bounds[1]) * scale + 12, 2)],
+        "tip": [round((tip[0] - bounds[0]) * scale + 12, 2),
+                round((tip[1] - bounds[1]) * scale + 12, 2)],
+    }
+rest_atlas.save(TARGET.with_name("desk-rest-paws.png"), optimize=True)
+TARGET.with_name("desk-rest-paws.json").write_text(
+    json.dumps(layouts, indent=2) + "\n", encoding="utf-8"
+)
+
+props = Image.open(ROOT / "art" / "desk-props.png").convert("RGBA")
+middle = props.height // 2
+for name, frame, size in [
+    ("keyboard", (0, 0, props.width, middle), (620, 220)),
+    ("desk-mouse", (0, middle, props.width, props.height), (256, 230)),
+]:
+    prop = props.crop(frame)
+    left, top, right, bottom = prop.getchannel("A").point(
+        lambda value: 255 if value >= 96 else 0
+    ).getbbox()
+    prop = prop.crop((left - 5, top - 5, right + 5, bottom + 5))
+    prop.thumbnail(size, Image.Resampling.LANCZOS)
+    prop.save(TARGET.with_name(name + ".png"), optimize=True)
+
+cat = Image.open(ROOT / "art" / "siamese-cel.png").convert("RGBA")
+cat.resize((820, 1024), Image.Resampling.LANCZOS).save(
+    TARGET.with_name("siamese.png"), optimize=True
+)

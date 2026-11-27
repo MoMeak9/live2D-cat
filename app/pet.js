@@ -19,6 +19,9 @@ const blinkLength = 0.23;
 const look = { x: 0, y: 0 };
 const targetLook = { x: 0, y: 0 };
 const gaze = { x: 0, y: 0 };
+const mousePosition = { x: 0, y: 0 };
+const targetMousePosition = { x: 0, y: 0 };
+const mouseOffset = { x: 0, y: 0 };
 const neutralPose = typingPose(0);
 const stretchVariants = ['left', 'right', 'pair'];
 let gesture;
@@ -35,7 +38,10 @@ let queuedActivity;
 let stretchIndex = 0;
 let pose = neutralPose;
 let sceneGeometry;
+let catBounds;
 let renderPaws;
+let mouseFrame = 0;
+let lastMouseFrame;
 let nextIdleStretch = performance.now() + 19000 + Math.random() * 12000;
 
 function scenePoint(selector) {
@@ -47,9 +53,54 @@ function deskEdgeY(backLeft, backRight, x) {
   return backLeft.y + (backRight.y - backLeft.y) * (x - backLeft.x) / (backRight.x - backLeft.x);
 }
 
+function translatePoint(point, x, y) {
+  return { x: point.x + x, y: point.y + y };
+}
+
+function translateBounds(bounds, dx, dy) {
+  const { x, y } = translatePoint(bounds, dx, dy);
+  const { width, height } = bounds;
+  return { x, y, left: x, top: y, right: x + width, bottom: y + height, width, height };
+}
+
+function updateMouseOffset() {
+  const { horizontal, vertical } = sceneGeometry.mouseTravel;
+  const x = Math.round((horizontal.x * mousePosition.x + vertical.x * mousePosition.y) * 100) / 100;
+  const y = Math.round((horizontal.y * mousePosition.x + vertical.y * mousePosition.y) * 100) / 100;
+  if (x === mouseOffset.x && y === mouseOffset.y) return;
+  mouseOffset.x = x;
+  mouseOffset.y = y;
+  mouse.style.setProperty('--mouse-x', `${x}px`);
+  mouse.style.setProperty('--mouse-y', `${y}px`);
+}
+
+function animateMouse(timestamp) {
+  const elapsed = Math.max(0, Math.min(90, timestamp - lastMouseFrame));
+  lastMouseFrame = timestamp;
+  const progress = reducedMotion.matches ? 1 : 1 - Math.exp(-elapsed / 66);
+  mousePosition.x += (targetMousePosition.x - mousePosition.x) * progress;
+  mousePosition.y += (targetMousePosition.y - mousePosition.y) * progress;
+  const settled = Math.hypot(targetMousePosition.x - mousePosition.x, targetMousePosition.y - mousePosition.y) < 0.004;
+  if (settled) Object.assign(mousePosition, targetMousePosition);
+
+  updateMouseOffset();
+  drawDeskPaws(timestamp);
+  mouseFrame = settled ? 0 : requestAnimationFrame(animateMouse);
+}
+
+function aimMouse(u, v) {
+  if (!Number.isFinite(u) || !Number.isFinite(v)) return;
+  targetMousePosition.x = 2 * Math.max(0, Math.min(1, u)) - 1;
+  targetMousePosition.y = 2 * Math.max(0, Math.min(1, v)) - 1;
+  if (mouseFrame || !sceneGeometry || (mousePosition.x === targetMousePosition.x && mousePosition.y === targetMousePosition.y)) return;
+  lastMouseFrame = performance.now();
+  mouseFrame = requestAnimationFrame(animateMouse);
+}
+
 function resizeDeskScene() {
   const width = scene.clientWidth;
   const height = scene.clientHeight;
+  catBounds = pet.getBoundingClientRect();
   const pixelRatio = Math.min(3, window.devicePixelRatio);
   const backingWidth = Math.round(width * pixelRatio);
   const backingHeight = Math.round(height * pixelRatio);
@@ -60,7 +111,9 @@ function resizeDeskScene() {
   const backRight = scenePoint('#desk-back-right');
   const leftPawX = width * 0.398;
   const rightPawX = width * 0.591;
-  const rightRestX = width * 0.606;
+  const rightRestX = width * 0.624;
+  const padCenter = scenePoint('#mouse-pad-center');
+  const mouseHome = translatePoint(scenePoint('#mouse-contact'), -mouseOffset.x, -mouseOffset.y);
   sceneGeometry = {
     width,
     height,
@@ -71,17 +124,22 @@ function resizeDeskScene() {
       bounds: keyboard.getBoundingClientRect(),
     },
     mouse: {
-      contact: scenePoint('#mouse-contact'),
-      bounds: mouse.getBoundingClientRect(),
+      home: mouseHome,
+      bounds: translateBounds(mouse.getBoundingClientRect(), -mouseOffset.x, -mouseOffset.y),
+    },
+    mouseTravel: {
+      horizontal: translatePoint(scenePoint('#mouse-pad-right'), -padCenter.x, -padCenter.y),
+      vertical: translatePoint(scenePoint('#mouse-pad-near'), -padCenter.x, -padCenter.y),
     },
     desk: {
       backLeft,
       backRight,
       leftPawRoot: { x: leftPawX, y: deskEdgeY(backLeft, backRight, leftPawX) },
       rightPawRoot: { x: rightPawX, y: deskEdgeY(backLeft, backRight, rightPawX) },
-      rightRest: { x: rightRestX, y: deskEdgeY(backLeft, backRight, rightRestX) + height * 0.032 },
+      rightRest: { x: rightRestX, y: deskEdgeY(backLeft, backRight, rightRestX) + height * 0.009 },
     },
   };
+  updateMouseOffset();
   drawDeskPaws();
 }
 
@@ -90,8 +148,14 @@ function drawDeskPaws(timestamp = performance.now()) {
   const action = activity?.kind ?? 'rest';
   const motion = reducedMotion.matches ? 0.67 : 1;
   const reach = action === 'typing' ? 1 : motion;
+  const { home, bounds } = sceneGeometry.mouse;
   renderPaws({
     ...sceneGeometry,
+    mouse: {
+      home,
+      contact: translatePoint(home, mouseOffset.x, mouseOffset.y),
+      bounds: translateBounds(bounds, mouseOffset.x, mouseOffset.y),
+    },
     pose: {
       ...pose,
       left: { ...pose.left, lift: pose.left.lift * motion, reach: pose.left.reach * reach },
@@ -235,7 +299,7 @@ function readSilhouette() {
 function isOverCat(x, y) {
   const desk = sceneGeometry?.desk;
   if (desk && y >= deskEdgeY(desk.backLeft, desk.backRight, x)) return false;
-  const bounds = pet.getBoundingClientRect();
+  const bounds = catBounds ?? pet.getBoundingClientRect();
   if (!mask) {
     return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
   }
@@ -260,16 +324,16 @@ function setInteractive(enabled) {
 }
 
 function followCursor(x, y) {
-  const { left, top, width, height } = pet.getBoundingClientRect();
-  const relativeX = (x - left - width * 0.39) / (width * 0.65);
-  const relativeY = (y - top - height * 0.29) / (height * 0.52);
-  const range = Math.max(1, Math.hypot(relativeX, relativeY));
-  targetLook.x = relativeX / range;
-  targetLook.y = relativeY / range;
+  const { left, top, width, height } = catBounds ?? pet.getBoundingClientRect();
+  const relativeX = (x - left - width * 0.393) / (width * 0.34);
+  const relativeY = (y - top - height * 0.302) / (height * 0.27);
+  targetLook.x = Math.atan(relativeX) * 2 / Math.PI;
+  targetLook.y = Math.atan(relativeY) * 2 / Math.PI;
 }
 
 function movePointer(event) {
   followCursor(event.clientX, event.clientY);
+  if (!desktop?.onCursorMoved) aimMouse(event.clientX / scene.clientWidth, event.clientY / scene.clientHeight);
 
   if (gesture?.id === event.pointerId) {
     if (Math.hypot(event.screenX - gesture.x, event.screenY - gesture.y) >= dragThreshold) {
@@ -324,8 +388,9 @@ document.documentElement.addEventListener('pointerleave', () => {
   if (!gesture) setInteractive(false);
 });
 
-desktop?.onCursorMoved?.(({ x, y }) => {
+desktop?.onCursorMoved?.(({ x, y, screenU, screenV }) => {
   followCursor(x, y);
+  aimMouse(screenU, screenV);
   if (!gesture) setInteractive(isOverCat(x, y));
 });
 desktop?.onTypingRequested?.(() => startActivity('typing'));
@@ -412,8 +477,8 @@ async function startModel() {
       const elapsed = Math.min(0.12, (timestamp - lastFrame) / 1000);
       lastFrame = timestamp;
       const time = Math.max(0, (timestamp - start) / 1000);
-      const tracking = 1 - Math.exp(-elapsed * 5.5);
-      const eyeTracking = 1 - Math.exp(-elapsed * 13);
+      const tracking = 1 - Math.exp(-elapsed * 7.2);
+      const eyeTracking = 1 - Math.exp(-elapsed * 17);
       const react = Math.max(0, 1 - (timestamp / 1000 - lastPat) / 0.65);
       const motion = reducedMotion.matches ? 0.67 : 1;
       const cursorLean = asleep || reducedMotion.matches ? 0 : 1;
@@ -427,8 +492,8 @@ async function startModel() {
       const blinkProgress = Math.max(0, (time - nextBlink) / blinkLength);
       const blink = blinkProgress < 1 ? Math.sin(blinkProgress * Math.PI) : 0;
 
-      const headX = targetLook.x * 0.55 * cursorLean * (1 - attention) + pose.focusX * motion;
-      const headY = targetLook.y * 0.52 * cursorLean * (1 - attention) + pose.headNod * motion;
+      const headX = targetLook.x * 0.68 * cursorLean * (1 - attention) + pose.focusX * motion;
+      const headY = targetLook.y * 0.6 * cursorLean * (1 - attention) + pose.headNod * motion;
       const eyeX = targetLook.x * (1 - attention) + pose.focusX * attention;
       const eyeY = targetLook.y * (1 - attention) + 0.83 * attention;
       look.x += (headX - look.x) * tracking;
