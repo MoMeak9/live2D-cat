@@ -1,6 +1,6 @@
 # 暹暹
 
-暹暹是一只住在 macOS 桌面上的暹罗猫。它会呼吸、眨眼、摆尾，蓝眼睛会跟随整个桌面上的光标。它面前一直摆着配套的键盘和鼠标，偶尔也会伸伸前爪。透明区域可以点击到下方的应用，暹暹会记住上次的位置和置顶设置。
+暹暹是一只从斜桌后探头的暹罗猫。它会呼吸、眨眼，蓝眼睛会跟随整个 macOS 桌面上的光标。鼠标和鼠标垫常驻桌面左侧，键盘在右侧。透明区域可以点击到下方的应用，暹暹会记住上次的位置和置顶设置。
 
 ## 安装
 
@@ -31,7 +31,7 @@ npm run build:mac
 
 DMG 位于 `dist/`。如需单独打包指定架构，可以执行 `npm run build:mac -- arm64` 或 `npm run build:mac -- x64`。
 
-`app/assets/siamese.png`、`app/assets/keyboard.png` 和 `app/assets/desk-mouse.png` 是用内置 ImageGen 创作的暹罗猫、键盘和鼠标。前爪的弯曲、前伸和落爪使用独立绘制的图层，跟随 Cubism 模型的肩部锚点运动。重新配准这些图层时，可用安装了 Pillow 的 Python 运行 `python3 rig/prepare-paw-art.py`。前爪原图和生成提示词见 [rig/art/README.md](rig/art/README.md)。
+`app/assets/siamese.png`、`app/assets/keyboard.png` 和 `app/assets/desk-mouse.png` 是用内置 ImageGen 创作的暹罗猫、键盘和鼠标。桌前两只前爪分别使用独立画好的抬爪、前伸和按下姿势，由鼠标和键帽的实际位置决定落点。用安装了 Pillow 的 Python 运行 `python3 rig/prepare-desk-paws.py` 即可重建这组画面。前爪原图和生成提示词见 [rig/art/README.md](rig/art/README.md)。
 
 修改 Cubism 绑定时，使用 Rust 工具链运行 `rig/build-model.sh` 重建 `.moc3`。运行时使用官方 Cubism Core，第三方说明见 `app/THIRD-PARTY-NOTICES.txt`。[Cubism Core](https://docs.live2d.com/en/cubism-sdk-manual/cubism-core/) · [Ayatsuri2D 导出工具](https://github.com/Ayatsuri2D/ayatsuri_2d/blob/170d889986ede267ace09ee388bca05c8788f9b7/LICENSING.md)
 

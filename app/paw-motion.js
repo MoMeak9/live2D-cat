@@ -71,7 +71,6 @@ export function typingPose(time) {
     headNod: attention * (0.33 + (Number(left.down) + Number(right.down)) * 0.014),
     bodyLean: attention * 0.32,
     squint: 0,
-    pawOverlay: envelope(time, 0, 75, 4820, 4940),
   };
 }
 
@@ -99,6 +98,5 @@ export function stretchPose(time, side) {
     headNod: effort * (pair ? 0.19 : 0.14),
     bodyLean: effort * (pair ? 0.33 : 0.22),
     squint: envelope(time, 530, 1030, 1350, 1720) * (pair ? 0.41 : 0.29),
-    pawOverlay: envelope(time, 0, 120, 2390, 2515),
   };
 }

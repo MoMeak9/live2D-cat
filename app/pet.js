@@ -1,9 +1,13 @@
+import { createDeskPaws } from './desk-paws.js';
 import { stretchDuration, stretchPose, typingDuration, typingPose } from './paw-motion.js';
 
+const scene = document.querySelector('.desktop-pet');
 const pet = document.querySelector('#pet');
 const portrait = document.querySelector('#portrait');
 const canvas = document.querySelector('#model');
+const forepawsCanvas = document.querySelector('#desk-paws');
 const keyboard = document.querySelector('#keyboard');
+const mouse = document.querySelector('#mouse');
 const feedback = document.querySelector('#feedback');
 const status = document.querySelector('#status');
 const desktop = window.pet;
@@ -30,7 +34,74 @@ let activityFrame;
 let queuedActivity;
 let stretchIndex = 0;
 let pose = neutralPose;
+let sceneGeometry;
+let renderPaws;
 let nextIdleStretch = performance.now() + 19000 + Math.random() * 12000;
+
+function scenePoint(selector) {
+  const { left, top, width, height } = document.querySelector(selector).getBoundingClientRect();
+  return { x: left + width / 2, y: top + height / 2 };
+}
+
+function deskEdgeY(backLeft, backRight, x) {
+  return backLeft.y + (backRight.y - backLeft.y) * (x - backLeft.x) / (backRight.x - backLeft.x);
+}
+
+function resizeDeskScene() {
+  const width = scene.clientWidth;
+  const height = scene.clientHeight;
+  const pixelRatio = Math.min(3, window.devicePixelRatio);
+  const backingWidth = Math.round(width * pixelRatio);
+  const backingHeight = Math.round(height * pixelRatio);
+  if (forepawsCanvas.width !== backingWidth) forepawsCanvas.width = backingWidth;
+  if (forepawsCanvas.height !== backingHeight) forepawsCanvas.height = backingHeight;
+
+  const backLeft = scenePoint('#desk-back-left');
+  const backRight = scenePoint('#desk-back-right');
+  const leftPawX = width * 0.398;
+  const rightPawX = width * 0.591;
+  const rightRestX = width * 0.606;
+  sceneGeometry = {
+    width,
+    height,
+    pixelRatio,
+    keyboard: {
+      left: scenePoint('#left-key-contact'),
+      right: scenePoint('#right-key-contact'),
+      bounds: keyboard.getBoundingClientRect(),
+    },
+    mouse: {
+      contact: scenePoint('#mouse-contact'),
+      bounds: mouse.getBoundingClientRect(),
+    },
+    desk: {
+      backLeft,
+      backRight,
+      leftPawRoot: { x: leftPawX, y: deskEdgeY(backLeft, backRight, leftPawX) },
+      rightPawRoot: { x: rightPawX, y: deskEdgeY(backLeft, backRight, rightPawX) },
+      rightRest: { x: rightRestX, y: deskEdgeY(backLeft, backRight, rightRestX) + height * 0.032 },
+    },
+  };
+  drawDeskPaws();
+}
+
+function drawDeskPaws(timestamp = performance.now()) {
+  if (!renderPaws || !sceneGeometry) return;
+  const action = activity?.kind ?? 'rest';
+  const motion = reducedMotion.matches ? 0.67 : 1;
+  const reach = action === 'typing' ? 1 : motion;
+  renderPaws({
+    ...sceneGeometry,
+    pose: {
+      ...pose,
+      left: { ...pose.left, lift: pose.left.lift * motion, reach: pose.left.reach * reach },
+      right: { ...pose.right, lift: pose.right.lift * motion, reach: pose.right.reach * reach },
+    },
+    action,
+    asleep,
+    time: timestamp / 1000,
+  });
+}
 
 function showFeedback(kind, symbols, announcement) {
   const particles = symbols.map(symbol => {
@@ -56,6 +127,7 @@ function toggleSleep() {
     deferIdleStretch();
     showFeedback('pet', ['♥'], '暹暹醒啦');
   }
+  drawDeskPaws();
 }
 
 function pat() {
@@ -94,6 +166,7 @@ function stopActivity() {
   keyboard.removeAttribute('data-left');
   keyboard.removeAttribute('data-right');
   deferIdleStretch();
+  drawDeskPaws();
 }
 
 function cancelActivity() {
@@ -119,6 +192,7 @@ function advanceActivity(timestamp) {
     keyboard.toggleAttribute('data-left', pose.left.down);
     keyboard.toggleAttribute('data-right', pose.right.down);
   }
+  drawDeskPaws(timestamp);
   activityFrame = requestAnimationFrame(advanceActivity);
 }
 
@@ -140,6 +214,7 @@ function startActivity(kind, automatic = false) {
     status.textContent = typing ? '暹暹开始敲键盘了' : '暹暹伸了伸爪';
   }
   if (typing) keyboard.dataset.typing = '';
+  drawDeskPaws();
   activityFrame = requestAnimationFrame(advanceActivity);
 }
 
@@ -158,6 +233,8 @@ function readSilhouette() {
 }
 
 function isOverCat(x, y) {
+  const desk = sceneGeometry?.desk;
+  if (desk && y >= deskEdgeY(desk.backLeft, desk.backRight, x)) return false;
   const bounds = pet.getBoundingClientRect();
   if (!mask) {
     return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
@@ -383,12 +460,6 @@ async function startModel() {
           blink: Math.max(blink, eyeClosure, react * 0.38, pose.squint * motion),
           tail: reducedMotion.matches || asleep ? 0 : tail,
           pet: reducedMotion.matches ? 0 : react,
-          pawLeft: pose.left.lift * motion,
-          pawRight: pose.right.lift * motion,
-          pawReachLeft: pose.left.reach * (activity?.kind === 'typing' ? 1 : motion),
-          pawReachRight: pose.right.reach * (activity?.kind === 'typing' ? 1 : motion),
-          pawOverlay: pose.pawOverlay,
-          pawAction: activity?.kind ?? 'rest',
           bodyLean: pose.bodyLean * motion,
           asleep,
         });
@@ -420,4 +491,18 @@ async function startModel() {
   }
 }
 
+async function startDeskPaws() {
+  try {
+    renderPaws = await createDeskPaws(forepawsCanvas);
+    drawDeskPaws();
+  } catch (error) {
+    console.warn('The foreground paws could not render.', error);
+  }
+}
+
+resizeDeskScene();
+const sceneObserver = new ResizeObserver(resizeDeskScene);
+sceneObserver.observe(scene);
+window.addEventListener('resize', resizeDeskScene);
+void startDeskPaws();
 void startModel();

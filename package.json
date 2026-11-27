@@ -1,7 +1,7 @@
 {
   "name": "siamese-desktop-pet",
   "productName": "暹暹",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "一只会呼吸、眨眼和摆尾的暹罗猫桌面宠物",
   "private": true,
   "main": "app/main.cjs",

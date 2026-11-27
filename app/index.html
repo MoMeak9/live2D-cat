@@ -10,16 +10,28 @@
   </head>
   <body>
     <main class="desktop-pet" aria-label="暹暹">
-      <button id="pet" class="pet" type="button" aria-label="摸摸暹罗猫" aria-keyshortcuts="N T S Escape" aria-describedby="pet-instructions">
-        <span id="keyboard" class="keyboard" aria-hidden="true">
+      <div class="cat-behind-desk">
+        <button id="pet" class="pet" type="button" aria-label="摸摸暹罗猫" aria-keyshortcuts="N T S Escape" aria-describedby="pet-instructions">
+          <img id="portrait" class="portrait" src="./assets/siamese.png" alt="" draggable="false">
+          <canvas id="model" class="model" aria-hidden="true"></canvas>
+        </button>
+      </div>
+      <div class="desk" aria-hidden="true">
+        <span class="desk-surface"></span>
+        <span class="mouse-pad"></span>
+        <span id="keyboard" class="keyboard">
           <img src="./assets/keyboard.png" alt="" draggable="false">
-          <span class="press-key press-key-left"></span>
-          <span class="press-key press-key-right"></span>
+          <span id="left-key-contact" class="press-key press-key-left"></span>
+          <span id="right-key-contact" class="press-key press-key-right"></span>
         </span>
-        <img class="desk-mouse" src="./assets/desk-mouse.png" alt="" draggable="false">
-        <img id="portrait" class="portrait" src="./assets/siamese.png" alt="" draggable="false">
-        <canvas id="model" class="model" aria-hidden="true"></canvas>
-      </button>
+        <span id="mouse" class="desk-mouse">
+          <img src="./assets/desk-mouse.png" alt="" draggable="false">
+          <span id="mouse-contact" class="desk-point"></span>
+        </span>
+        <span id="desk-back-left" class="desk-point desk-back-left"></span>
+        <span id="desk-back-right" class="desk-point desk-back-right"></span>
+      </div>
+      <canvas id="desk-paws" class="desk-paws" aria-hidden="true"></canvas>
       <div id="feedback" class="feedback" aria-hidden="true"></div>
       <p id="pet-instructions" class="visually-hidden">拖动可以移动猫咪。双击或按 N 可以让它打盹或醒来，按 T 可以让它敲键盘，按 S 可以让它伸伸爪，按 Escape 可以暂时隐藏。</p>
       <p id="status" class="visually-hidden" role="status"></p>

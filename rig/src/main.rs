@@ -8,7 +8,6 @@ use ayatsuri_import::{ExportVersion, from_moc3, to_moc3};
 
 const WIDTH: f32 = 1025.0;
 const HEIGHT: f32 = 1280.0;
-const BODY_SEAM_Y: u32 = 740;
 const ROOT_PART: u32 = 0;
 const TURN: &[f32] = &[-1.0, 0.0, 1.0];
 const AMOUNT: &[f32] = &[0.0, 1.0];
@@ -21,8 +20,7 @@ const BLINK: u32 = 4;
 const TAIL: u32 = 5;
 const EYE_X: u32 = 6;
 const EYE_Y: u32 = 7;
-const PAW_OVERLAY: u32 = 8;
-const BODY_LEAN: u32 = 9;
+const BODY_LEAN: u32 = 8;
 
 fn parameter(id: &str, keys: &[f32]) -> Parameter {
     Parameter {
@@ -188,32 +186,23 @@ fn eyes_pose(x: f32, y: f32, keys: &[f32]) -> (f32, f32) {
     )
 }
 
-fn mesh_axis(
-    range: std::ops::RangeInclusive<u32>,
-    step: usize,
-    detailed: &[(std::ops::Range<u32>, usize)],
-) -> Vec<f32> {
-    let mut pixels: Vec<_> = range.clone().step_by(step).collect();
+fn mesh_axis(size: u32, detailed: &[(std::ops::Range<u32>, usize)]) -> Vec<f32> {
+    let mut pixels: Vec<_> = (0..size).step_by(52).collect();
     for (range, step) in detailed {
         pixels.extend(range.clone().step_by(*step));
     }
-    pixels.push(*range.end());
+    pixels.push(size);
     pixels.sort_unstable();
     pixels.dedup();
     pixels.into_iter().map(|point| point as f32).collect()
 }
 
-fn texture_mesh(
-    id: &str,
-    texture: u32,
-    columns: &[f32],
-    rows: &[f32],
-    axes: &[(u32, &[f32])],
-    opacities: impl Iterator<Item = f32>,
-    pose: impl Fn(f32, f32, &[f32]) -> (f32, f32),
-) -> ArtMesh {
+fn cat_mesh() -> ArtMesh {
+    let columns = mesh_axis(WIDTH as u32, &[(220..575, 5)]);
+    let rows = mesh_axis(HEIGHT as u32, &[(273..465, 5), (740..1280, 35)]);
     let count = columns.len() * rows.len();
-    let binding = binding(axes);
+    let axes = [(EYE_X, TURN), (EYE_Y, TURN), (BLINK, AMOUNT)];
+    let binding = binding(&axes);
     let keyforms = binding.keyform_count();
     let points = rows
         .iter()
@@ -225,9 +214,9 @@ fn texture_mesh(
     let mut positions = Vec::with_capacity(count * 2 * keyforms);
     let mut indices = Vec::new();
     for keyform in 0..keyforms {
-        let keys = key_values(axes, keyform);
+        let keys = key_values(&axes, keyform);
         positions.extend(points.clone().flat_map(|(x, y)| {
-            let (x, y) = pose(x, y, &keys);
+            let (x, y) = eyes_pose(x, y, &keys);
             [x / WIDTH, y / HEIGHT]
         }));
     }
@@ -239,12 +228,12 @@ fn texture_mesh(
         }
     }
     ArtMesh {
-        id: id.into(),
+        id: "ArtMeshSiamese".into(),
         parent_part: Some(ROOT_PART),
         parent_deformer: Some(1),
         visible: true,
         enabled: true,
-        texture,
+        texture: 0,
         flags: flags::DOUBLE_SIDED,
         blend: Default::default(),
         vertex_count: count as u32,
@@ -252,7 +241,7 @@ fn texture_mesh(
         indices,
         masks: Vec::new(),
         binding,
-        opacities: opacities.take(keyforms).collect(),
+        opacities: vec![1.0; keyforms],
         draw_orders: vec![500.0; keyforms],
         positions,
         blend_shapes: Vec::new(),
@@ -262,56 +251,6 @@ fn texture_mesh(
         screen: Vec::new(),
         skin: None,
     }
-}
-
-fn cat_meshes() -> Vec<ArtMesh> {
-    let columns = mesh_axis(0..=WIDTH as u32, 52, &[(220..575, 5)]);
-    let upper_rows = mesh_axis(0..=BODY_SEAM_Y, 52, &[(273..465, 5)]);
-    let lower_rows = mesh_axis(BODY_SEAM_Y..=HEIGHT as u32, 35, &[]);
-    let overlay = [(PAW_OVERLAY, AMOUNT)];
-    let rest = |x, y, _: &[f32]| (x, y);
-    vec![
-        texture_mesh(
-            "ArtMeshSiameseUpper",
-            0,
-            &columns,
-            &upper_rows,
-            &[(EYE_X, TURN), (EYE_Y, TURN), (BLINK, AMOUNT)],
-            std::iter::repeat(1.0),
-            eyes_pose,
-        ),
-        // Both lower textures share a boundary with the upper mesh and use the
-        // same head/body deformers. A binary parameter switches the artwork.
-        texture_mesh(
-            "ArtMeshSiameseLowerRest",
-            0,
-            &columns,
-            &lower_rows,
-            &overlay,
-            [1.0, 0.0].into_iter(),
-            rest,
-        ),
-        texture_mesh(
-            "ArtMeshSiameseLowerBody",
-            1,
-            &columns,
-            &lower_rows,
-            &overlay,
-            [0.0, 1.0].into_iter(),
-            rest,
-        ),
-        // Vertex order: left shoulder, right shoulder, and corresponding
-        // points directly below. The sprite compositor uses those tangents.
-        texture_mesh(
-            "ArtMeshPawAnchors",
-            0,
-            &[309.0, 463.0],
-            &[819.0, 886.0],
-            &[],
-            std::iter::once(0.0),
-            rest,
-        ),
-    ]
 }
 
 fn model() -> Model {
@@ -332,7 +271,6 @@ fn model() -> Model {
             parameter("ParamTail", TURN),
             parameter("ParamEyeBallX", TURN),
             parameter("ParamEyeBallY", TURN),
-            parameter("ParamPawOverlay", AMOUNT),
             parameter("ParamBodyLean", TURN),
         ],
         parts: vec![Part {
@@ -363,7 +301,7 @@ fn model() -> Model {
                 head_pose,
             ),
         ],
-        art_meshes: cat_meshes(),
+        art_meshes: vec![cat_mesh()],
         ..Model::default()
     }
 }
