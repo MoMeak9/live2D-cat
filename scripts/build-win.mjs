@@ -7,6 +7,11 @@ import checksums from 'electron/checksums.json' with { type: 'json' }
 import { buildInput } from './build-input.mjs'
 import { stageApp } from './stage-app.mjs'
 
+const archiveFormat = process.argv[2] ?? 'zip'
+if (!['zip', '7z'].includes(archiveFormat)) {
+  throw new Error('支持的压缩格式为 zip 和 7z')
+}
+
 const root = fileURLToPath(new URL('../', import.meta.url))
 const { version, devDependencies } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 const dist = join(root, 'dist')
@@ -24,8 +29,11 @@ try {
     extraResource: [helper, join(root, 'app', 'assets', 'AppIcon.ico')],
   })
   await rename(folder, join(work, 'Siamese-Cat'))
-  const archive = `Siamese-Cat-${version}-win-x64.zip`
-  execFileSync('tar', ['-a', '-cf', join(work, archive), '-C', work, 'Siamese-Cat'], { stdio: 'inherit' })
+  const archive = `Siamese-Cat-${version}-win-x64.${archiveFormat}`
+  const archiveOptions = archiveFormat === '7z'
+    ? ['--format=7zip', '--options', '7zip:compression=lzma2,7zip:compression-level=9']
+    : ['-a']
+  execFileSync('tar', [...archiveOptions, '-cf', join(work, archive), '-C', work, 'Siamese-Cat'], { stdio: 'inherit' })
   await rename(join(work, archive), join(dist, archive))
   console.log(join(dist, archive))
 } finally {

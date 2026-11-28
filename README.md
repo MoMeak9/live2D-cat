@@ -4,15 +4,15 @@
 
 ## 安装
 
-**Windows x64** 下载并完整解压 `Siamese-Cat-版本号-win-x64.zip`，打开其中的 `Siamese-Cat.exe`。可以在系统托盘的猫咪图标上点右键打开菜单。便携版未签名。
+**Windows x64** 下载 `Siamese-Cat-版本号-win-x64.zip`，或选择体积更小的同名 `.7z`。完整解压后打开 `Siamese-Cat.exe`，在系统托盘的猫咪图标上点右键可打开菜单。便携版未签名。Windows 11 24H2 可以用资源管理器解压 `.7z`，其他系统可以用支持 7z 的解压工具。[Microsoft 的解压说明](https://support.microsoft.com/zh-cn/windows/experience/storage-filemanagement/zip-and-unzip-files)
 
 **macOS**
 
-1. 在 macOS 13 或更新版本上打开 DMG。
+1. 在 macOS 13 或更新版本上打开 DMG。Apple Silicon（M 系列）选 `mac-arm64.dmg`，Intel 芯片选 `mac-x64.dmg`。`mac-universal.dmg` 同时支持两种芯片，下载文件也更大。
 2. 将「暹暹」拖进「应用程序」，再从「应用程序」打开它。猫咪会出现在屏幕右下角。
 3. 在菜单栏点击爪印，可以隐藏、显示、切换置顶、移回右下角或退出。
 
-通用 DMG 同时包含 Apple Silicon 和 Intel 架构。首次打开可能会遇到 Gatekeeper 提示。此本地构建使用临时签名，尚未经过 Apple 公证。若系统阻止打开，可以在尝试打开后进入「系统设置 → 隐私与安全性」，针对暹暹选择「仍要打开」。[Apple 的打开说明](https://support.apple.com/zh-cn/102445)
+首次打开可能会遇到 Gatekeeper 提示。此本地构建使用临时签名，尚未经过 Apple 公证。若系统阻止打开，可以在尝试打开后进入「系统设置 → 隐私与安全性」，针对暹暹选择「仍要打开」。[Apple 的打开说明](https://support.apple.com/zh-cn/102445)
 
 ## 互动
 
@@ -40,7 +40,9 @@ npm run build:mac
 npm run build:win
 ```
 
-如需单独打包 macOS 指定架构，可以执行 `npm run build:mac -- arm64` 或 `npm run build:mac -- x64`。
+macOS 默认生成通用 DMG，也可以执行 `npm run build:mac -- arm64` 或 `npm run build:mac -- x64` 生成单架构 DMG。DMG 使用 ULMO（LZMA）压缩。
+
+Windows 默认生成 x64 ZIP。使用支持 7zip 写入的 bsdtar 时，可以执行 `npm run build:win -- 7z` 生成 x64 的 LZMA2 压缩包。
 
 `app/assets/siamese.png`、`app/assets/keyboard.png` 和 `app/assets/desk-mouse.png` 是用内置 ImageGen 创作的暹罗猫、键盘和鼠标。两只前爪各用一组 SVG 路径。掌面和手腕连成一块不透明的色面，趾线随握持、抬起和落键的轮廓连续变化。鼠标上的右爪和鼠标使用同一个移动偏移。敲击节奏同时驱动落爪、键帽下沉，以及 Cubism 的胸肩侧移和前倾。用安装了 Pillow 的 Python 运行 `python3 rig/prepare-desk-art.py` 可以重建猫咪和道具贴图。原图与生成提示词见 [rig/art/README.md](rig/art/README.md)。
 

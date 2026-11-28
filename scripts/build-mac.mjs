@@ -55,7 +55,7 @@ try {
   run('codesign', ['--force', '--deep', '--sign', '-', imageBundle])
   run('codesign', ['--verify', '--deep', '--strict', imageBundle])
   const temporaryDmg = join(work, 'Siamese-Cat.dmg')
-  run('hdiutil', ['create', '-volname', productName, '-fs', 'HFS+', '-format', 'UDZO', '-srcfolder', image, temporaryDmg])
+  run('hdiutil', ['create', '-volname', productName, '-fs', 'HFS+', '-format', 'ULMO', '-srcfolder', image, temporaryDmg])
   run('hdiutil', ['verify', temporaryDmg])
   await rename(temporaryDmg, output)
   console.log(output)
