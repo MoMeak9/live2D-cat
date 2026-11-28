@@ -1,5 +1,5 @@
 import { createDeskPaws } from './desk-paws.js';
-import { stretchDuration, stretchPose, typingDuration, typingPose } from './paw-motion.js';
+import { createInputTyping, stretchDuration, stretchPose, typingDuration, typingPose } from './paw-motion.js';
 
 const scene = document.querySelector('.desktop-pet');
 const pet = document.querySelector('#pet');
@@ -15,6 +15,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const dragThreshold = 5;
 const doubleTapInterval = 350;
+const mouseReserveMs = 340;
 const blinkLength = 0.23;
 const look = { x: 0, y: 0 };
 const targetLook = { x: 0, y: 0 };
@@ -27,12 +28,14 @@ const stretchVariants = ['left', 'right', 'pair'];
 let gesture;
 let lastTap = -Infinity;
 let lastPat = -Infinity;
+let patSide = 0;
 let feedbackTimer;
 let interactive = true;
 let mask;
 let asleep = false;
 let eyeClosure = 0;
 let activity;
+let typingVariant = 0;
 let activityFrame;
 let queuedActivity;
 let stretchIndex = 0;
@@ -40,8 +43,18 @@ let pose = neutralPose;
 let sceneGeometry;
 let catBounds;
 let renderPaws;
+const seatOffset = { x: 0, y: 0 };
+let seat = 0;
+let lastSeatFrame = performance.now();
+let seatFrame = 0;
 let mouseFrame = 0;
 let lastMouseFrame;
+let mouseHeld = false;
+let mouseReservedUntil = 0;
+let lastIntentPosition;
+let pendingMouseClick = false;
+let mouseReleaseAt = 0;
+let mousePressure = 0;
 let nextIdleStretch = performance.now() + 19000 + Math.random() * 12000;
 
 function scenePoint(selector) {
@@ -72,23 +85,61 @@ function animateMouse(timestamp) {
   const elapsed = Math.max(0, Math.min(90, timestamp - lastMouseFrame));
   lastMouseFrame = timestamp;
   const progress = reducedMotion.matches ? 1 : 1 - Math.exp(-elapsed / 66);
-  mousePosition.x += (targetMousePosition.x - mousePosition.x) * progress;
-  mousePosition.y += (targetMousePosition.y - mousePosition.y) * progress;
-  const settled = Math.hypot(targetMousePosition.x - mousePosition.x, targetMousePosition.y - mousePosition.y) < 0.004;
-  if (settled) Object.assign(mousePosition, targetMousePosition);
+  const gripping = mousePawIsPlanted();
+  if (gripping) {
+    mousePosition.x += (targetMousePosition.x - mousePosition.x) * progress;
+    mousePosition.y += (targetMousePosition.y - mousePosition.y) * progress;
+    if (pendingMouseClick) {
+      mouseReleaseAt = timestamp + 65;
+      pendingMouseClick = false;
+    }
+  }
+  const pressed = gripping && (mouseHeld || timestamp < mouseReleaseAt);
+  const pressureTarget = Number(pressed);
+  mousePressure += (pressureTarget - mousePressure) * (1 - Math.exp(-elapsed / (pressed ? 19 : 48)));
+  const pressureSettled = Math.abs(mousePressure - pressureTarget) < 0.01;
+  if (pressureSettled) mousePressure = pressureTarget;
+  mouse.style.setProperty('--button-dip', `${(mousePressure * 1.2).toFixed(2)}px`);
+  mouse.style.setProperty('--primary-pressure', mousePressure.toFixed(3));
+  const settled = !gripping || Math.hypot(targetMousePosition.x - mousePosition.x, targetMousePosition.y - mousePosition.y) < 0.004;
+  if (gripping && settled) Object.assign(mousePosition, targetMousePosition);
 
   updateMouseOffset();
   drawDeskPaws();
-  mouseFrame = settled ? 0 : requestAnimationFrame(animateMouse);
+  mouseFrame = settled && pressureSettled && (mouseHeld || !pressed) ? 0 : requestAnimationFrame(animateMouse);
+}
+
+// Pose sides use screen coordinates. The cat's own right paw holds the mouse.
+function mousePawIsPlanted() {
+  return !pose.left.travel && !pose.left.lift;
+}
+
+function startMouseFrame() {
+  if (mouseFrame || !sceneGeometry) return;
+  lastMouseFrame = performance.now();
+  const gripping = mousePawIsPlanted();
+  const moving = gripping && (mousePosition.x !== targetMousePosition.x || mousePosition.y !== targetMousePosition.y);
+  const pressed = gripping && (pendingMouseClick || mouseHeld || lastMouseFrame < mouseReleaseAt);
+  if (!moving && mousePressure === Number(pressed) && !(gripping && pendingMouseClick)) return;
+  mouseFrame = requestAnimationFrame(animateMouse);
 }
 
 function aimMouse(u, v) {
   if (!Number.isFinite(u) || !Number.isFinite(v)) return;
   targetMousePosition.x = 2 * Math.max(0, Math.min(1, u)) - 1;
   targetMousePosition.y = 2 * Math.max(0, Math.min(1, v)) - 1;
-  if (mouseFrame || !sceneGeometry || (mousePosition.x === targetMousePosition.x && mousePosition.y === targetMousePosition.y)) return;
-  lastMouseFrame = performance.now();
-  mouseFrame = requestAnimationFrame(animateMouse);
+  // Ignore duplicate samples (including synchronization after a window move).
+  // Accumulating tiny deltas still recognizes a slow, deliberate movement.
+  if (!lastIntentPosition) {
+    lastIntentPosition = { ...targetMousePosition };
+  } else if (Math.hypot(targetMousePosition.x - lastIntentPosition.x, targetMousePosition.y - lastIntentPosition.y) >= 0.004) {
+    Object.assign(lastIntentPosition, targetMousePosition);
+    const now = performance.now();
+    mouseReservedUntil = now + mouseReserveMs;
+    if (activity?.kind === 'stretch' && activity.automatic) stopActivity();
+    if (activity?.kind === 'input') activity.motion.returnToMouse(now);
+  }
+  startMouseFrame();
 }
 
 function resizeDeskScene() {
@@ -101,9 +152,8 @@ function resizeDeskScene() {
   const backRight = scenePoint('#desk-back-right');
   const leftPawX = width * 0.398;
   const rightPawX = width * 0.591;
-  const rightRestX = width * 0.624;
   const padCenter = scenePoint('#mouse-pad-center');
-  const mouseHome = translatePoint(scenePoint('#mouse-contact'), -mouseOffset.x, -mouseOffset.y);
+  const mouseHome = translatePoint(scenePoint('#mouse-contact'), -mouseOffset.x, -mouseOffset.y - mousePressure * 1.2);
   sceneGeometry = {
     width,
     height,
@@ -122,7 +172,6 @@ function resizeDeskScene() {
       backRight,
       leftPawRoot: { x: leftPawX, y: deskEdgeY(backLeft, backRight, leftPawX) },
       rightPawRoot: { x: rightPawX, y: deskEdgeY(backLeft, backRight, rightPawX) },
-      rightRest: { x: rightRestX, y: deskEdgeY(backLeft, backRight, rightRestX) + height * 0.009 },
     },
   };
   updateMouseOffset();
@@ -130,11 +179,40 @@ function resizeDeskScene() {
 }
 
 function drawDeskPaws() {
-  if (!renderPaws || !sceneGeometry) return;
+  if (!sceneGeometry) return;
+  // A single right-hand tap needs little movement. Shift across the seat as
+  // the left shoulder joins it, keeping both targets underneath the chest.
+  const reach = (pose.left.travel ?? 0) * 0.80 + (pose.right.travel ?? 0) * 0.20;
+  const target = reach * (reducedMotion.matches ? 0.25 : 1);
+  const now = performance.now();
+  const dt = Math.max(0, now - lastSeatFrame);
+  seat += (target - seat) * (1 - Math.exp(-dt / 78));
+  lastSeatFrame = now;
+  if (Math.abs(target - seat) < 0.001) seat = target;
+  const unit = sceneGeometry.width / 340;
+  const x = seat * 16 * unit;
+  const y = seat * 3.8 * unit;
+  if (x !== seatOffset.x || y !== seatOffset.y) {
+    seatOffset.x = x;
+    seatOffset.y = y;
+    pet.style.setProperty('--work-x', `${x.toFixed(2)}px`);
+    pet.style.setProperty('--work-y', `${y.toFixed(2)}px`);
+  }
+  if (!activity && seat !== target && !seatFrame) {
+    seatFrame = requestAnimationFrame(() => { seatFrame = 0; drawDeskPaws(); });
+  }
+  if (!renderPaws) return;
+  const { desk } = sceneGeometry;
+  const shiftRoot = root => ({
+    x: root.x + x,
+    y: deskEdgeY(desk.backLeft, desk.backRight, root.x + x),
+  });
   renderPaws({
     ...sceneGeometry,
-    mouse: { contact: translatePoint(sceneGeometry.mouseHome, mouseOffset.x, mouseOffset.y) },
+    desk: { ...desk, leftPawRoot: shiftRoot(desk.leftPawRoot), rightPawRoot: shiftRoot(desk.rightPawRoot) },
+    mouse: { contact: translatePoint(sceneGeometry.mouseHome, mouseOffset.x, mouseOffset.y + mousePressure * 1.2), pressure: mousePressure },
     pose,
+    reducedMotion: reducedMotion.matches,
     action: activity?.kind ?? 'rest',
   });
 }
@@ -157,6 +235,7 @@ function toggleSleep() {
   asleep = !asleep;
   if (asleep) {
     cancelActivity();
+    resetMouseButton();
     showFeedback('sleep', ['Z', 'z'], '暹暹睡着了');
   } else {
     lastPat = performance.now() / 1000;
@@ -166,25 +245,26 @@ function toggleSleep() {
   drawDeskPaws();
 }
 
-function pat() {
+function pat(side = 0) {
   if (asleep) {
     showFeedback('sleep', ['Z', 'z'], '暹暹在打盹');
     return;
   }
 
   lastPat = performance.now() / 1000;
+  patSide = side;
   nextIdleStretch = Math.max(nextIdleStretch, performance.now() + 5000);
   showFeedback('pet', ['♥', '♥', '♥'], '暹暹蹭了蹭你');
 }
 
-function tap() {
+function tap(side) {
   const at = performance.now();
   if (at - lastTap <= doubleTapInterval) {
     lastTap = -Infinity;
     toggleSleep();
   } else {
     lastTap = at;
-    pat();
+    pat(side);
   }
 }
 
@@ -202,6 +282,7 @@ function stopActivity() {
   keyboard.removeAttribute('data-left');
   keyboard.removeAttribute('data-right');
   deferIdleStretch();
+  startMouseFrame();
   drawDeskPaws();
 }
 
@@ -212,8 +293,15 @@ function cancelActivity() {
 
 function advanceActivity(timestamp) {
   const time = timestamp - activity.start;
-  const typing = activity.kind === 'typing';
-  if (time >= (typing ? typingDuration : stretchDuration)) {
+  const typing = activity.kind !== 'stretch';
+  if (activity.kind === 'input') {
+    pose = activity.motion.poseAt(timestamp);
+  } else if (time < (typing ? typingDuration : stretchDuration)) {
+    pose = typing ? typingPose(time, activity.variant) : stretchPose(time, activity.variant);
+  } else {
+    pose = null;
+  }
+  if (!pose) {
     const { automatic } = activity;
     stopActivity();
     if (!automatic) status.textContent = typing ? '暹暹敲完键盘了' : '暹暹伸完爪了';
@@ -223,23 +311,24 @@ function advanceActivity(timestamp) {
     return;
   }
 
-  pose = typing ? typingPose(time) : stretchPose(time, activity.variant);
   if (typing) {
     keyboard.toggleAttribute('data-left', pose.left.down);
     keyboard.toggleAttribute('data-right', pose.right.down);
   }
+  startMouseFrame();
   drawDeskPaws();
   activityFrame = requestAnimationFrame(advanceActivity);
 }
 
 function startActivity(kind, automatic = false) {
+  if (!automatic && activity?.kind === 'input') stopActivity();
   if (activity) {
     if (activity.kind !== kind && !automatic) queuedActivity = kind;
     return;
   }
 
   const typing = kind === 'typing';
-  const variant = typing ? undefined : stretchVariants[stretchIndex++ % stretchVariants.length];
+  const variant = typing ? typingVariant++ : stretchVariants[stretchIndex++ % stretchVariants.length];
   asleep = false;
   lastPat = -Infinity;
   activity = { kind, start: performance.now(), variant, automatic };
@@ -271,6 +360,8 @@ function readSilhouette() {
 function isOverCat(x, y) {
   const desk = sceneGeometry?.desk;
   if (desk && y >= deskEdgeY(desk.backLeft, desk.backRight, x)) return false;
+  x -= seatOffset.x;
+  y -= seatOffset.y;
   const bounds = catBounds ?? pet.getBoundingClientRect();
   if (!mask) {
     return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
@@ -297,8 +388,8 @@ function setInteractive(enabled) {
 
 function followCursor(x, y) {
   const { left, top, width, height } = catBounds ?? pet.getBoundingClientRect();
-  const relativeX = (x - left - width * 0.393) / (width * 0.34);
-  const relativeY = (y - top - height * 0.302) / (height * 0.27);
+  const relativeX = (x - seatOffset.x - left - width * 0.393) / (width * 0.34);
+  const relativeY = (y - seatOffset.y - top - height * 0.302) / (height * 0.27);
   targetLook.x = Math.atan(relativeX) * 2 / Math.PI;
   targetLook.y = Math.atan(relativeY) * 2 / Math.PI;
 }
@@ -333,7 +424,8 @@ function endGesture(event) {
       lastTap = -Infinity;
       nextIdleStretch = Math.max(nextIdleStretch, performance.now() + 5000);
     } else {
-      tap();
+      const bounds = catBounds ?? pet.getBoundingClientRect();
+      tap(Math.max(-1, Math.min(1, (event.clientX - seatOffset.x - bounds.left - bounds.width * 0.39) / (bounds.width * 0.23))));
     }
     setInteractive(isOverCat(event.clientX, event.clientY));
   }
@@ -342,6 +434,7 @@ function endGesture(event) {
 pet.addEventListener('pointerdown', event => {
   if (gesture || event.button !== 0 || !isOverCat(event.clientX, event.clientY)) return;
   gesture = { id: event.pointerId, x: event.screenX, y: event.screenY, moved: false };
+  if (mouseHeld) resetMouseButton();
   setInteractive(true);
   pet.setPointerCapture(event.pointerId);
   desktop?.beginDrag();
@@ -368,9 +461,54 @@ desktop?.onCursorMoved?.(({ x, y, screenU, screenV }) => {
 desktop?.onTypingRequested?.(() => startActivity('typing'));
 desktop?.onStretchRequested?.(() => startActivity('stretch'));
 
+function resetMouseButton() {
+  mouseHeld = false;
+  pendingMouseClick = false;
+  mouseReservedUntil = 0;
+  mouseReleaseAt = 0;
+  mousePressure = 0;
+  mouse.style.removeProperty('--button-dip');
+  mouse.style.removeProperty('--primary-pressure');
+  drawDeskPaws();
+}
+
+desktop?.onInputActivity?.(pulses => {
+  if (pulses === 'reset') {
+    if (activity?.kind === 'input') stopActivity();
+    resetMouseButton();
+    return;
+  }
+  if (document.hidden || asleep || gesture) return;
+  const now = performance.now();
+  for (const pulse of pulses) {
+    if (pulse === 'K') {
+      if (activity?.kind === 'stretch' && activity.automatic) stopActivity();
+      if (activity && activity.kind !== 'input') continue;
+      if (!activity) {
+        activity = { kind: 'input', start: now, automatic: true, motion: createInputTyping() };
+        pet.dataset.activity = 'input';
+        keyboard.dataset.typing = '';
+        activityFrame = requestAnimationFrame(advanceActivity);
+      }
+      activity.motion.tap(now, mouseHeld || now < mouseReservedUntil);
+    } else if (pulse === 'D' || pulse === 'U') {
+      mouseHeld = pulse === 'D';
+      mouseReservedUntil = now + mouseReserveMs;
+      if (mouseHeld) {
+        if (activity?.kind === 'stretch' && activity.automatic) stopActivity();
+        mouseReleaseAt = now + 65;
+        pendingMouseClick = activity?.kind === 'input' && !mousePawIsPlanted();
+        activity?.motion?.returnToMouse(now);
+      }
+      startMouseFrame();
+    }
+  }
+});
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     cancelActivity();
+    resetMouseButton();
   } else {
     nextIdleStretch = Math.max(nextIdleStretch, performance.now() + 8000);
   }
@@ -433,10 +571,13 @@ async function startModel() {
     let nextBlink = 2.3;
     let tailFlickAt = 5 + Math.random() * 8;
     let tailFlickSide = 1;
+    let bodyLean = 0;
+    let bodyShift = 0;
 
     function frame(timestamp) {
       if (!running) return;
-      if (timestamp - lastFrame < (activity ? 12 : 29)) {
+      const patAge = timestamp / 1000 - lastPat;
+      if (timestamp - lastFrame < (activity || patAge < 1.2 ? 12 : 29)) {
         requestAnimationFrame(frame);
         return;
       }
@@ -451,10 +592,18 @@ async function startModel() {
       const time = Math.max(0, (timestamp - start) / 1000);
       const tracking = 1 - Math.exp(-elapsed * 7.2);
       const eyeTracking = 1 - Math.exp(-elapsed * 17);
-      const react = Math.max(0, 1 - (timestamp / 1000 - lastPat) / 0.65);
+      const contact = Math.max(0, Math.min(1, patAge / 0.12));
+      const react = contact * contact * (3 - 2 * contact) * Math.exp(-Math.max(0, patAge - 0.18) * 4.7);
+      const settle = patAge > 0.18 && patAge < 1.2
+        ? Math.sin((patAge - 0.18) * 8) * Math.exp(-(patAge - 0.18) * 4) : 0;
       const motion = reducedMotion.matches ? 0.67 : 1;
       const cursorLean = asleep || reducedMotion.matches ? 0 : 1;
       const attention = pose.focus * motion;
+      const awakeIdle = !activity && !asleep && !reducedMotion.matches;
+      const idleShift = awakeIdle ? look.x * 0.16 + Math.sin(time * 0.33) * 0.055 : 0;
+      const settling = 1 - Math.exp(-elapsed * 18);
+      bodyShift += ((pose.bodyShift + idleShift) * motion - bodyShift) * settling;
+      bodyLean += ((pose.bodyLean + react * 0.34 - settle * 0.17) * motion - bodyLean) * settling;
 
       if (!activity && !asleep && !gesture && !reducedMotion.matches && timestamp >= nextIdleStretch) {
         startActivity('stretch', true);
@@ -464,8 +613,8 @@ async function startModel() {
       const blinkProgress = Math.max(0, (time - nextBlink) / blinkLength);
       const blink = blinkProgress < 1 ? Math.sin(blinkProgress * Math.PI) : 0;
 
-      const headX = targetLook.x * 0.68 * cursorLean * (1 - attention) + pose.focusX * motion;
-      const headY = targetLook.y * 0.6 * cursorLean * (1 - attention) + pose.headNod * motion;
+      const headX = targetLook.x * 0.68 * cursorLean * (1 - attention) + (pose.focusX + patSide * react * 0.32) * motion;
+      const headY = targetLook.y * 0.6 * cursorLean * (1 - attention) + (pose.headNod + react * 0.52 - settle * 0.18) * motion;
       const eyeX = targetLook.x * (1 - attention) + pose.focusX * attention;
       const eyeY = targetLook.y * (1 - attention) + 0.83 * attention;
       look.x += (headX - look.x) * tracking;
@@ -493,11 +642,12 @@ async function startModel() {
           headY: look.y,
           eyeX: gaze.x,
           eyeY: gaze.y,
-          tilt: reducedMotion.matches ? 0 : look.x * 0.36 + pose.focusX * 0.16,
-          blink: Math.max(blink, eyeClosure, react * 0.38, pose.squint * motion),
+          tilt: reducedMotion.matches ? 0 : look.x * 0.36 + bodyShift * 0.31 + patSide * react * 0.36,
+          blink: Math.max(blink, eyeClosure, react * 0.75, pose.squint * motion),
           tail: reducedMotion.matches || asleep ? 0 : tail,
           pet: reducedMotion.matches ? 0 : react,
-          bodyLean: pose.bodyLean * motion,
+          bodyLean,
+          bodyShift,
           asleep,
         });
         if (!pet.hasAttribute('data-live')) pet.dataset.live = '';

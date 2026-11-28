@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, Menu, nativeImage, protocol, screen, session, Tray } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 
 const PET_PARTITION = 'pet-window';
 const PET_URL = 'pet://app/index.html';
@@ -22,9 +23,10 @@ let tray;
 let drag;
 let cursorTimer;
 let lastCursor;
+let inputSampler;
 let quitting = false;
 let interactive = true;
-let settings = { alwaysOnTop: true };
+let settings;
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'pet', privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -39,6 +41,7 @@ function readSettings() {
     const data = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
     return {
       alwaysOnTop: data.alwaysOnTop !== false,
+      followInput: data.followInput === true,
       position: Number.isSafeInteger(data.x) && Number.isSafeInteger(data.y)
         ? { x: data.x, y: data.y }
         : undefined,
@@ -47,7 +50,7 @@ function readSettings() {
     if (error.code !== 'ENOENT' && !(error instanceof SyntaxError) && !(error instanceof TypeError)) {
       console.error('Could not read pet settings:', error);
     }
-    return { alwaysOnTop: true };
+    return { alwaysOnTop: true, followInput: false };
   }
 }
 
@@ -57,7 +60,8 @@ function saveSettings() {
   const file = settingsPath();
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ x, y, alwaysOnTop: settings.alwaysOnTop }));
+    const { alwaysOnTop, followInput } = settings;
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ x, y, alwaysOnTop, followInput }));
     fs.renameSync(`${file}.tmp`, file);
   } catch (error) {
     console.error('Could not save pet settings:', error);
@@ -150,15 +154,53 @@ function stopCursorTracking() {
   lastCursor = undefined;
 }
 
+function stopInputSampler() {
+  const child = inputSampler;
+  if (!child) return;
+  inputSampler = undefined;
+  child.stdin.end();
+  if (!quitting) petWindow.webContents.send('pet:input-activity', 'reset');
+}
+
+function startInputSampler() {
+  if (!settings.followInput || inputSampler || !petWindow.isVisible()) return;
+  const windows = process.platform === 'win32';
+  if (!windows && process.platform !== 'darwin') return;
+  const name = windows ? 'input-activity.exe' : 'input-activity';
+  const executable = app.isPackaged
+    ? windows ? path.join(process.resourcesPath, name) : path.join(process.resourcesPath, '..', 'Helpers', name)
+    : path.join(__dirname, '..', 'dist', 'dev', name);
+  const child = spawn(executable, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  inputSampler = child;
+  tray.setToolTip(app.getName());
+  child.stdout.setEncoding('ascii');
+  child.stdout.on('data', pulses => {
+    if (inputSampler === child) petWindow.webContents.send('pet:input-activity', pulses);
+  });
+  const failed = () => {
+    if (inputSampler !== child) return;
+    stopInputSampler();
+    settings.followInput = false;
+    saveSettings();
+    refreshTrayMenu();
+    tray.setToolTip('暹暹 · 键鼠联动暂时不可用，可在菜单中重新开启');
+    console.warn('The input activity sampler stopped unexpectedly.');
+  };
+  child.once('error', failed);
+  child.once('exit', failed);
+}
+
 function showPet() {
   petWindow.showInactive();
   startCursorTracking();
+  startInputSampler();
   refreshTrayMenu(true);
 }
 
 function hidePet() {
   stopDrag();
   stopCursorTracking();
+  stopInputSampler();
   petWindow.hide();
   refreshTrayMenu(false);
 }
@@ -173,6 +215,19 @@ function buildPetMenu(visible = petWindow.isVisible()) {
     { label: visible ? '隐藏猫咪' : '显示猫咪', click: visible ? hidePet : showPet },
     { label: '让暹暹敲键盘', click: () => requestPetAction('pet:typing-requested') },
     { label: '让暹暹伸伸爪', click: () => requestPetAction('pet:stretch-requested') },
+    {
+      label: '跟随键盘敲击和鼠标点击',
+      type: 'checkbox',
+      visible: ['darwin', 'win32'].includes(process.platform),
+      checked: settings.followInput,
+      click: (item) => {
+        settings.followInput = item.checked;
+        if (item.checked) startInputSampler();
+        else stopInputSampler();
+        saveSettings();
+        refreshTrayMenu();
+      },
+    },
     {
       label: '窗口置顶',
       type: 'checkbox',
@@ -304,10 +359,11 @@ async function startApp() {
 
   const icon = process.platform === 'darwin'
     ? nativeImage.createFromNamedImage('pawprint.fill', { pointSize: 15 })
-    : nativeImage.createEmpty();
-  icon.setTemplateImage(true);
+    : nativeImage.createFromPath(app.isPackaged ? path.join(process.resourcesPath, 'AppIcon.ico')
+      : path.join(__dirname, 'assets', 'AppIcon.ico'));
+  if (process.platform === 'darwin') icon.setTemplateImage(true);
   tray = new Tray(icon);
-  if (icon.isEmpty()) tray.setTitle('🐾');
+  if (process.platform === 'darwin' && icon.isEmpty()) tray.setTitle('🐾');
   tray.setToolTip(app.getName());
   refreshTrayMenu();
 
@@ -324,6 +380,7 @@ if (!app.requestSingleInstanceLock()) {
     quitting = true;
     stopDrag();
     stopCursorTracking();
+    stopInputSampler();
     saveSettings();
   });
   app.on('second-instance', () => {

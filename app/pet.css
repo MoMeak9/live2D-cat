@@ -69,6 +69,7 @@ body,
   width: 100%;
   height: 100%;
   pointer-events: none;
+  translate: var(--work-x, 0px) var(--work-y, 0px);
 }
 
 .portrait {
@@ -128,6 +129,7 @@ body,
 }
 
 .keyboard,
+.mouse-station,
 .desk-mouse,
 .mouse-pad,
 .desk-point {
@@ -136,11 +138,23 @@ body,
 }
 
 .keyboard {
-  left: 47.7%;
-  top: 76.4%;
+  left: 40.6%;
+  top: 75.4%;
   width: 43.5%;
-  aspect-ratio: 620 / 162;
+  aspect-ratio: 620 / 151;
   transform: rotate(8.4deg) skewX(-9deg);
+  container-type: inline-size;
+}
+
+/* Turn the key bed on the tabletop. The front lip of the case still faces
+   the viewer. The perspective maps the narrow and wide ends onto each other. */
+.keyboard-face {
+  position: absolute;
+  inset: 0;
+  background: center / 100% 100% url('./assets/keyboard.png');
+  clip-path: polygon(7.3% 3%, 92.7% 3%, 98.3% 77%, 1.7% 77%);
+  transform-origin: 50% 37.7%;
+  transform: perspective(52cqw) rotateZ(180deg) scaleY(1.414214) rotateX(-45deg);
 }
 
 .keyboard img,
@@ -152,11 +166,15 @@ body,
   filter: drop-shadow(0 1px 0 #47342e30);
 }
 
+.mouse-station {
+  left: 14.2%;
+  top: 71.9%;
+  width: 25.2%;
+  height: 17.5%;
+}
+
 .mouse-pad {
-  left: 14%;
-  top: 72.3%;
-  width: 30.2%;
-  height: 18%;
+  inset: 0;
   border: 1px solid #665951;
   border-radius: 8px;
   background:
@@ -167,11 +185,26 @@ body,
 }
 
 .desk-mouse {
-  left: 22.35%;
-  top: 75%;
-  width: 14.12%;
-  aspect-ratio: 48 / 45;
-  translate: var(--mouse-x, 0px) var(--mouse-y, 0px);
+  left: 55.5%;
+  top: 49%;
+  width: 53.5%;
+  aspect-ratio: 256 / 182;
+  translate: calc(-50% + var(--mouse-x, 0px)) calc(-50% + var(--mouse-y, 0px));
+}
+
+/* Only the near click plate travels; the wheel and case rest on the mat. */
+.desk-mouse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: center / contain no-repeat url('./assets/desk-mouse.png');
+  clip-path: polygon(40.5% 44%, 49% 47%, 57% 53%, 62% 60%, 64% 68%,
+    63% 77%, 58% 85%, 50% 89%, 40% 92%, 28% 93%, 20% 92%,
+    24% 80%, 29% 77%, 32% 66%, 35% 57%, 33% 54%);
+  translate: 0 var(--button-dip, 0px);
+  opacity: var(--primary-pressure, 0);
+  filter: brightness(0.92);
 }
 
 .desk-back-left { left: var(--back-left-x); top: var(--back-left-y); }
@@ -179,26 +212,41 @@ body,
 .mouse-pad-center { left: 50%; top: 50%; }
 .mouse-pad-right { left: 62%; top: 50%; }
 .mouse-pad-near { left: 50%; top: 61%; }
-#mouse-contact { left: 68%; top: 17%; }
+/* Inner toe on the primary button. The blue wheel is farther forward/left. */
+#mouse-contact { left: 57%; top: 59.5%; translate: 0 var(--button-dip, 0px); }
 
 .press-key {
   position: absolute;
-  top: 29%;
+  left: var(--key-x);
+  top: 30%;
   width: 8%;
   height: 16%;
   border-radius: 30%;
-  background: #77544574;
-  box-shadow: inset 0 1px 0 #47342e63;
+  overflow: hidden;
+  background: #755744;
   opacity: 0;
   transition: opacity 75ms ease-out;
 }
 
-.press-key-left { left: 21%; }
-.press-key-right { left: 42%; }
+.press-key-left { --key-x: 79%; }
+.press-key-right { --key-x: 42%; }
+
+/* Reuse the painted keyboard inside the 8% × 16% cap opening. */
+.press-key::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1250%;
+  height: 625%;
+  background: center / contain no-repeat url('./assets/keyboard.png');
+  transform: translate(calc(0% - var(--key-x)), -30%) translateY(-1px);
+  filter: brightness(0.89);
+}
 
 .keyboard[data-left] .press-key-left,
 .keyboard[data-right] .press-key-right {
-  opacity: .68;
+  opacity: 1;
   transition-duration: 18ms;
 }
 

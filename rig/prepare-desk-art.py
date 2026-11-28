@@ -8,17 +8,24 @@ ASSETS = ROOT.parent / "app" / "assets"
 
 props = Image.open(ART / "desk-props.png").convert("RGBA")
 middle = props.height // 2
-for name, frame, size in [
-    ("keyboard", (0, 0, props.width, middle), (620, 220)),
-    ("desk-mouse", (0, middle, props.width, props.height), (256, 230)),
-]:
-    prop = props.crop(frame)
+def crop_prop(prop):
     left, top, right, bottom = prop.getchannel("A").point(
         lambda value: 255 if value >= 96 else 0
     ).getbbox()
-    prop = prop.crop((left - 5, top - 5, right + 5, bottom + 5))
-    prop.thumbnail(size, Image.Resampling.LANCZOS)
-    prop.save(ASSETS / (name + ".png"), optimize=True)
+    return prop.crop((left - 5, top - 5, right + 5, bottom + 5))
+
+
+keyboard = crop_prop(props.crop((0, 0, props.width, middle)))
+keyboard.thumbnail((620, 220), Image.Resampling.LANCZOS)
+keyboard.save(ASSETS / "keyboard.png", optimize=True)
+
+mouse = crop_prop(Image.open(ART / "mouse-perspective.png").convert("RGBA"))
+# Match the low tabletop viewpoint while keeping the inked front rim facing
+# the viewer. Pose and contact markers then use the same projected image.
+mouse_height = round(256 * mouse.height / mouse.width * 0.91)
+mouse.resize((256, mouse_height), Image.Resampling.LANCZOS).save(
+    ASSETS / "desk-mouse.png", optimize=True
+)
 
 cat = Image.open(ART / "siamese-cel.png").convert("RGBA")
 cat.resize((820, 1024), Image.Resampling.LANCZOS).save(

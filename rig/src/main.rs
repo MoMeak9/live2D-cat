@@ -21,6 +21,7 @@ const TAIL: u32 = 5;
 const EYE_X: u32 = 6;
 const EYE_Y: u32 = 7;
 const BODY_LEAN: u32 = 8;
+const BODY_SHIFT: u32 = 9;
 
 fn parameter(id: &str, keys: &[f32]) -> Parameter {
     Parameter {
@@ -114,19 +115,24 @@ fn body_pose(x: f32, y: f32, keys: &[f32]) -> (f32, f32) {
     let breath = keys[0];
     let tail = keys[1];
     let lean = keys[2];
+    let shift = keys[3];
     let chest = smoothstep(490.0, 720.0, y) * (1.0 - smoothstep(900.0, 1100.0, y));
     let torso = 1.0 - smoothstep(600.0, 805.0, x);
     let head = 1.0 - smoothstep(465.0, 685.0, y);
     let shoulders = smoothstep(490.0, 710.0, y) * (1.0 - smoothstep(845.0, 1120.0, y));
     let head_lean = head * smoothstep(0.0, 112.0, y);
+    // Weight transfer pivots above the hips. The tail and planted feet keep
+    // their own positions while the shoulders carry the head sideways.
+    let seated_pivot = (1.0 - smoothstep(720.0, 1100.0, y)) * torso;
     let tail_height = 1.0 - smoothstep(565.0, 1120.0, y);
     let tail_tip = smoothstep(687.0, 828.0, x) * tail_height;
     (
         x + (breath * 0.055 * chest + lean * 0.047 * shoulders) * (x - 405.0) * torso
-            + tail * 51.0 * tail_tip,
+            + tail * 51.0 * tail_tip + shift * 29.0 * seated_pivot,
         y - breath * (17.0 * chest + 4.0 * head) * torso
             + tail * 14.0 * tail_tip
-            + lean * (20.0 * shoulders + 11.0 * head_lean) * torso,
+            + lean * (20.0 * shoulders + 11.0 * head_lean) * torso
+            + shift * 0.032 * (x - 405.0) * seated_pivot,
     )
 }
 
@@ -309,6 +315,7 @@ fn model() -> Model {
             parameter("ParamEyeBallX", TURN),
             parameter("ParamEyeBallY", TURN),
             parameter("ParamBodyLean", TURN),
+            parameter("ParamBodyShift", TURN),
         ],
         parts: vec![Part {
             id: "PartSiamese".into(),
@@ -324,7 +331,7 @@ fn model() -> Model {
             warp(
                 "WarpBody",
                 None,
-                &[(BREATH, AMOUNT), (TAIL, TURN), (BODY_LEAN, TURN)],
+                &[(BREATH, AMOUNT), (TAIL, TURN), (BODY_LEAN, TURN), (BODY_SHIFT, TURN)],
                 14,
                 18,
                 body_pose,

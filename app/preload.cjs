@@ -21,5 +21,6 @@ contextBridge.exposeInMainWorld('pet', Object.freeze({
     return unsubscribe;
   },
   onTypingRequested: (callback) => subscribe('pet:typing-requested', callback),
+  onInputActivity: (callback) => subscribe('pet:input-activity', callback),
   onStretchRequested: (callback) => subscribe('pet:stretch-requested', callback),
 }));

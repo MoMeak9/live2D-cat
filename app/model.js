@@ -161,6 +161,7 @@ export async function createCatModel(canvas) {
     const angleY = bindParameter(parameters, 'ParamAngleY')
     const angleZ = bindParameter(parameters, 'ParamAngleZ')
     const leanBody = bindParameter(parameters, 'ParamBodyLean')
+    const shiftBody = bindParameter(parameters, 'ParamBodyShift')
     const breathe = bindParameter(parameters, 'ParamBreath')
     const closeEyes = bindParameter(parameters, 'ParamEyeBlink')
     const lookX = bindParameter(parameters, 'ParamEyeBallX')
@@ -173,12 +174,13 @@ export async function createCatModel(canvas) {
     gl.clearColor(0, 0, 0, 0)
 
     return {
-      draw({ breath, headX, headY, tilt, blink, eyeX, eyeY, tail, bodyLean = 0 }) {
+      draw({ breath, headX, headY, tilt, blink, eyeX, eyeY, tail, bodyLean = 0, bodyShift = 0 }) {
         if (gl.isContextLost()) throw new Error('The Cubism WebGL context was lost')
         angleX(headX)
         angleY(headY)
         angleZ(tilt)
         leanBody(bodyLean)
+        shiftBody(bodyShift)
         breathe(breath)
         closeEyes(blink)
         lookX(eyeX)

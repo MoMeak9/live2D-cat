@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { packager } from '@electron/packager'
+import checksums from 'electron/checksums.json' with { type: 'json' }
+import { buildInput } from './build-input.mjs'
+import { stageApp } from './stage-app.mjs'
 
 if (process.platform !== 'darwin') throw new Error('请在 macOS 上生成 DMG')
 const architecture = process.argv[2] ?? 'universal'
@@ -22,15 +25,9 @@ const output = join(dist, `Siamese-Cat-${version}-mac-${architecture}.dmg`)
 const run = (tool, args) => execFileSync(tool, args, { stdio: 'inherit' })
 
 try {
-  await import('./prepare-cubism.mjs')
-  await mkdir(stage)
+  await stageApp(root, stage)
   await mkdir(image)
   await mkdir(dist, { recursive: true })
-  await cp(join(root, 'app'), join(stage, 'app'), {
-    recursive: true,
-    filter: (path) => !path.endsWith('.DS_Store') && !path.endsWith('AppIcon.icns'),
-  })
-  await cp(manifestPath, join(stage, 'package.json'))
 
   const [bundleDirectory] = await packager({
     dir: stage,
@@ -38,6 +35,7 @@ try {
     platform: 'darwin',
     arch: architecture,
     electronVersion: devDependencies.electron,
+    download: { checksums },
     asar: true,
     prune: false,
     icon: join(root, 'app', 'assets', 'AppIcon'),
@@ -49,6 +47,7 @@ try {
   const sourceBundle = join(bundleDirectory, `${productName}.app`)
   const imageBundle = join(image, `${productName}.app`)
   await rename(sourceBundle, imageBundle)
+  buildInput(architecture, join(imageBundle, 'Contents', 'Helpers', 'input-activity'))
   for (const notice of ['LICENSE', 'LICENSES.chromium.html']) {
     await cp(join(bundleDirectory, notice), join(imageBundle, 'Contents', 'Resources', notice))
   }

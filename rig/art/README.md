@@ -3,7 +3,8 @@
 | 原画 | 成品 |
 | --- | --- |
 | `siamese-cel.png` | `app/assets/siamese.png` |
-| `desk-props.png` | `app/assets/keyboard.png` 和 `app/assets/desk-mouse.png` |
+| `desk-props.png` | `app/assets/keyboard.png` |
+| `mouse-perspective.png` | `app/assets/desk-mouse.png` |
 
 原画由内置 ImageGen 以原有暹罗猫和项目参考图为输入绘制。运行 `python3 rig/prepare-desk-art.py`，使用 Pillow 按表格生成运行时贴图。前爪由 `app/desk-paws.js` 中分别绘制的卡通轮廓表现，打字时在固定键位切换姿势。
 
@@ -16,3 +17,7 @@ Restyle IMAGE 1, the original seal-point Siamese kitten, as a NEW hand-drawn cel
 ### 桌面道具
 
 Redraw the isolated keyboard in image 1 and the isolated diagonally oriented mouse in image 2 as two original matching 2D animation prop sprites, having the simple semi-flat hand-inked look in image 3 (style only). ONE transparent asset sheet, two distinct rows separated by generous whitespace. Upper row: wide ivory low-profile compact computer keyboard in the same front three-quarter view as image 1, centered, waxy cream to taupe filled unlettered key caps in three clearly separated rows with short spacebar and one dusty rose or light blue key, slightly irregular espresso-brown outlines, simple cel shadow and stipple, proportionally wide about 4:1. Lower row: one compact off-white wireless mouse, preserves diagonal orientation of image 2 with buttons and blue scrollwheel toward lower-left and the plain back-shell toward upper-right, same landscape 1.3:1 silhouette in the screen plane. Hand-painted muted flat pigment, warm mid-brown outlines and subtle paper stipple within shapes. Keep backside and mouse wheel clearly different at tiny sizes. No shadows extending past object, no surface, text, letters, artwork, logos, keyboard cable, decorative stickers, hand, or paws. True transparency outside BOTH original objects. Neither prop touches a canvas or row edge.
+
+### 低视角鼠标
+
+Draw ONE entirely new little ivory wireless computer mouse for the illustrated Siamese cat desktop animation. Reference 1 is the keyboard and its palette/ink/paper texture. Reference 2 is the existing desk scene for view/camera only; create only a single standalone mouse with true transparent alpha. IMPORTANT this mouse is for the CAT seated on the FAR side of a low table. Imagine the mouse sitting on the same slanted plane as that keyboard and mousepad, seen by the viewer at the front of the table looking gently down. The broad palm-rest end is away from the viewer, a little to the upper RIGHT. The FRONT nose with its two small clearly outlined click plates, short center seam and readable dusty-blue scroll wheel points TOWARD the viewer, slightly LOWER LEFT, following the depth axis of the pad. In picture coordinates, imagine the palm rest at (61%,25%) and nose at (37%,78%). Make the projected body a short wide, subtly asymmetrical D-shaped dome, approx width:height 1.45:1, with a softly rounded near/front rim that shows only a tiny 2D cel-shaded side wall below it. A deliberately foreshortened tabletop prop, accurate perspective, gentle horizontal slant of the near rim DOWN slightly to the right, wheel visible on the front half toward the left and DISTINCT from the seam, both buttons should read clearly. Flat muted hand-colored ivory with a light beige shadow shape and a medium espresso-brown drawn outline, same warm slightly imperfect contour as the keyboard, exceedingly subtle stipple. Cute compact recognizable mouse even at 44 pixels wide. No shiny 3D illumination, no heavy gradient. One isolated complete mouse, generous clear margins, no other objects, no paw, cat, pad, desk, letter, logo, text, or outside shadow.
