@@ -5,7 +5,7 @@ const scene = document.querySelector('.desktop-pet');
 const pet = document.querySelector('#pet');
 const portrait = document.querySelector('#portrait');
 const canvas = document.querySelector('#model');
-const forepawsCanvas = document.querySelector('#desk-paws');
+const forepaws = document.querySelector('#desk-paws');
 const keyboard = document.querySelector('#keyboard');
 const mouse = document.querySelector('#mouse');
 const feedback = document.querySelector('#feedback');
@@ -146,7 +146,6 @@ function resizeDeskScene() {
   const width = scene.clientWidth;
   const height = scene.clientHeight;
   catBounds = pet.getBoundingClientRect();
-  const pixelRatio = Math.min(3, window.devicePixelRatio);
 
   const backLeft = scenePoint('#desk-back-left');
   const backRight = scenePoint('#desk-back-right');
@@ -157,7 +156,6 @@ function resizeDeskScene() {
   sceneGeometry = {
     width,
     height,
-    pixelRatio,
     keyboard: {
       left: scenePoint('#left-key-contact'),
       right: scenePoint('#right-key-contact'),
@@ -680,7 +678,7 @@ async function startModel() {
 
 function startDeskPaws() {
   try {
-    renderPaws = createDeskPaws(forepawsCanvas);
+    renderPaws = createDeskPaws(forepaws);
     drawDeskPaws();
   } catch (error) {
     console.warn('The foreground paws could not render.', error);

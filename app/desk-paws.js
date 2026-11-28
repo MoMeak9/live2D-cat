@@ -34,47 +34,59 @@ const heldGrip = {
   toes: [-4,-6,-5,-3,-3,0, 3,-8,2,-3,4,0],
 };
 
-const inbetweens = 16;
+const svgNamespace = 'http://www.w3.org/2000/svg';
+const sceneWidth = 340;
+const inkColor = '#57382e';
+const furColor = '#f1d6bc';
+const markingColor = '#a67a6c';
+const gripDrawings = [drawings[0], heldGrip];
+let nextClipId = 0;
+
 const clamp = value => Math.max(0, Math.min(1, value));
 function smooth(value) {
   const t = clamp(value);
   return t * t * (3 - 2 * t);
 }
 
-function curves(points) {
-  const path = new Path2D();
-  path.moveTo(points[0], points[1]);
+function number(value) {
+  return Math.round(value * 100) / 100;
+}
+
+function point(x, y) {
+  return `${number(x)} ${number(y)}`;
+}
+
+function quadratics(points) {
+  let path = '';
   for (let i = 2; i < points.length; i += 4) {
-    path.quadraticCurveTo(points[i], points[i + 1], points[i + 2], points[i + 3]);
+    path += ` Q ${point(points[i], points[i + 1])} ${point(points[i + 2], points[i + 3])}`;
   }
   return path;
 }
 
-function compileDrawings(frames) {
-  const transitions = frames.length - 1;
-  return Array.from({ length: transitions * inbetweens + 1 }, (_, index) => {
-    const shape = index / inbetweens;
-    const base = Math.min(transitions - 1, Math.floor(shape));
-    const mix = key => frames[base][key].map((v, i) =>
-      v + (frames[base + 1][key][i] - v) * (shape - base));
-    const contour = mix('outline');
-    const marking = curves(mix('marking'));
-    marking.lineTo(20, 7);
-    marking.lineTo(-20, 7);
-    marking.closePath();
-    const digits = mix('toes');
-    const toes = curves(digits.slice(0, 6));
-    toes.addPath(curves(digits.slice(6)));
-    return { outline: curves(contour), marking, toes,
-      cuff: [...contour.slice(-2), ...contour.slice(0, 2)] };
-  });
+function curvePath(points) {
+  return `M ${point(points[0], points[1])}${quadratics(points)}`;
+}
+
+function sampleDrawing(frames, phase) {
+  const shape = Math.max(0, Math.min(frames.length - 1, phase));
+  const index = Math.min(frames.length - 2, Math.floor(shape));
+  const mix = shape - index;
+  if (mix === 0) return frames[index];
+  if (mix === 1) return frames[index + 1];
+
+  // Interpolate the control points directly. Only serialization to CSS
+  // coordinates is rounded, so fast movement does not snap to a pose bin.
+  const blend = name => frames[index][name].map((start, i) =>
+    start + (frames[index + 1][name][i] - start) * mix);
+  return { outline: blend('outline'), marking: blend('marking'), toes: blend('toes') };
 }
 
 function getPaw(scene, side) {
   const { pose, action, mouse, keyboard, desk, width } = scene;
   const left = side === 'left';
   const hand = pose[side];
-  const unit = width / 340;
+  const unit = width / sceneWidth;
   // Side names use screen coordinates. The facing cat holds the mouse in its own right paw.
   const contact = left ? mouse.contact : keyboard.right;
   const root = left ? desk.leftPawRoot : desk.rightPawRoot;
@@ -120,103 +132,96 @@ function getPaw(scene, side) {
   return { grip: left, shape: left ? pressure : restShape, x: homeX, y: restY, angle: restAngle };
 }
 
-function drawPaw(context, cels, paw, scale, desk, left) {
-  const { outline, marking, toes, cuff } = cels[Math.round(paw.shape * inbetweens)];
-  context.save();
-  context.translate(paw.x, paw.y);
-  context.rotate(paw.angle);
-  context.scale(scale, scale);
-  context.lineJoin = 'round';
-  context.lineCap = 'round';
-  context.fillStyle = '#f1d6bc';
-  context.strokeStyle = '#57382e';
-  context.lineWidth = 1.25;
-  // Extend the open wrist into the chest whenever the pad reaches past the
-  // desk edge. Only the sides are inked, so there is no seam across the fur.
-  const slope = (desk.backRight.y - desk.backLeft.y) / (desk.backRight.x - desk.backLeft.x);
-  const edgeY = desk.backLeft.y + (paw.x - desk.backLeft.x) * slope;
-  const reach = ((paw.y - edgeY) / scale + 4) / (Math.cos(paw.angle) + slope * Math.sin(paw.angle));
+function wristInk(paw, contour, desk, unit, left) {
+  const { arc, cuff } = contour;
   const [lx, ly, rx, ry] = cuff;
-  if (reach > -Math.min(ly, ry)) {
-    const length = reach + Math.min(ly, ry);
-    const blend = smooth(length / 9);
-    const sin = Math.sin(paw.angle);
-    const cos = Math.cos(paw.angle);
-    const projectedX = paw.x + scale * reach * sin;
-    // Keep the shoulder inside the chest as the wrist sweeps across the desk.
-    const innerX = desk.leftPawRoot.x - 6 * scale;
-    const outerX = desk.rightPawRoot.x + (left ? -6 : 1) * scale;
-    const shoulderX = Math.max(innerX, Math.min(outerX, projectedX));
-    const halfWidth = (rx - lx) / 2 + 2.5;
-    function shoulderPoint(sign, cuffX, cuffY) {
-      const x = shoulderX + sign * halfWidth * scale;
-      const y = desk.backLeft.y + (x - desk.backLeft.x) * slope - 7 * scale;
-      const dx = (x - paw.x) / scale;
-      const dy = (y - paw.y) / scale;
-      return [cuffX + (dx * cos + dy * sin - cuffX) * blend,
-        cuffY + (dy * cos - dx * sin - cuffY) * blend];
-    }
-    const [ax, ay] = shoulderPoint(-1, lx, ly);
-    const [bx, by] = shoulderPoint(1, rx, ry);
-    const arm = new Path2D(outline);
-    const edges = new Path2D();
-    const leftCurve = [lx, ly - length * 0.40, ax, ay];
-    const rightCurve = [rx, ry - length * 0.40, bx, by];
-    arm.quadraticCurveTo(...leftCurve);
-    arm.lineTo(bx, by);
-    arm.quadraticCurveTo(rx, ry - length * 0.40, rx, ry);
-    edges.moveTo(lx, ly);
-    edges.quadraticCurveTo(...leftCurve);
-    edges.moveTo(rx, ry);
-    edges.quadraticCurveTo(...rightCurve);
-    // Fade the last few pixels into the fur in the direction normal to the desk.
-    const baseX = (ax + bx) / 2;
-    const baseY = (ay + by) / 2;
-    const feather = color => {
-      const gradient = context.createLinearGradient(baseX, baseY,
-        baseX + (sin - slope * cos) * 5, baseY + (cos + slope * sin) * 5);
-      gradient.addColorStop(0, color + '00');
-      gradient.addColorStop(1, color);
-      return gradient;
-    };
-    context.save();
-    context.fillStyle = feather('#f1d6bc');
-    context.strokeStyle = feather('#57382e');
-    context.fill(arm);
-    context.stroke(edges);
-    context.restore();
-  } else {
-    context.fill(outline);
+  const sin = Math.sin(paw.angle);
+  const cos = Math.cos(paw.angle);
+  const slope = (desk.backRight.y - desk.backLeft.y) / (desk.backRight.x - desk.backLeft.x);
+  const edgeY = x => desk.backLeft.y + (x - desk.backLeft.x) * slope;
+  const reach = ((paw.y - edgeY(paw.x)) / unit + 4) / (cos + slope * sin);
+  const length = reach + Math.min(ly, ry);
+  if (length <= 0) return `M ${point(rx, ry)}${arc}`;
+
+  const blend = smooth(length / 9);
+  const projectedX = paw.x + unit * reach * sin;
+  // The shoulder stays over the chest as the palm reaches a distant key.
+  const innerX = desk.leftPawRoot.x - 6 * unit;
+  const outerX = desk.rightPawRoot.x + (left ? -6 : 1) * unit;
+  const shoulderX = Math.max(innerX, Math.min(outerX, projectedX));
+  const halfWidth = (rx - lx) / 2 + 2.5;
+  function shoulderPoint(sign, cuffX, cuffY) {
+    const x = shoulderX + sign * halfWidth * unit;
+    const y = edgeY(x) - 7 * unit;
+    const dx = (x - paw.x) / unit;
+    const dy = (y - paw.y) / unit;
+    return point(cuffX + (dx * cos + dy * sin - cuffX) * blend,
+      cuffY + (dy * cos - dx * sin - cuffY) * blend);
   }
 
-  context.save();
-  context.clip(outline);
-  context.fillStyle = '#a67a6c';
-  context.fill(marking);
-  context.restore();
-
-  context.stroke(outline);
-  context.lineWidth = 0.95;
-  context.stroke(toes);
-  context.restore();
+  // The fill closes across the shoulder while the ink path leaves it open.
+  // Connecting the two sides in the same path keeps arm and palm opaque.
+  return `M ${shoulderPoint(1, rx, ry)} Q ${point(rx, ry - length * 0.4)} ${point(rx, ry)}`
+    + `${arc} Q ${point(lx, ly - length * 0.4)} ${shoulderPoint(-1, lx, ly)}`;
 }
 
-export function createDeskPaws(canvas) {
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('Could not initialize the desk paw canvas');
-  const cels = compileDrawings(drawings);
-  const grips = compileDrawings([drawings[0], heldGrip]);
+function appendSvg(parent, tag, attributes = {}) {
+  const element = parent.ownerDocument.createElementNS(svgNamespace, tag);
+  for (const [attribute, value] of Object.entries(attributes)) element.setAttribute(attribute, value);
+  parent.append(element);
+  return element;
+}
+
+function writeAttribute(element, attribute, value) {
+  if (element.getAttribute(attribute) !== value) element.setAttribute(attribute, value);
+}
+
+function createPawView(svg, defs, side) {
+  const clipId = `desk-paw-clip-${++nextClipId}`;
+  const clip = appendSvg(defs, 'clipPath', { id: clipId, 'data-paw-side': side, clipPathUnits: 'userSpaceOnUse' });
+  const clipShape = appendSvg(clip, 'path');
+  const group = appendSvg(svg, 'g', { 'data-paw-side': side });
+  const stroke = { fill: 'none', stroke: inkColor, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+  const fill = appendSvg(group, 'path', { 'data-paw-part': 'fill', fill: furColor });
+  const marking = appendSvg(group, 'path', { 'data-paw-part': 'marking', fill: markingColor, 'clip-path': `url(#${clipId})` });
+  const ink = appendSvg(group, 'path', { ...stroke, 'data-paw-part': 'ink', 'stroke-width': '1.25' });
+  const toes = appendSvg(group, 'path', { ...stroke, 'data-paw-part': 'toes', 'stroke-width': '0.95' });
+  return { side, group, clipShape, fill, marking, ink, toes, contour: null };
+}
+
+function updatePaw(view, paw, desk, unit) {
+  const frames = paw.grip ? gripDrawings : drawings;
+  if (view.contour?.frames !== frames || view.contour?.shape !== paw.shape) {
+    const samples = sampleDrawing(frames, paw.shape);
+    const { outline, marking, toes } = samples;
+    view.contour = {
+      frames,
+      shape: paw.shape,
+      arc: quadratics(outline),
+      cuff: [...outline.slice(-2), ...outline.slice(0, 2)],
+    };
+    writeAttribute(view.clipShape, 'd', `${curvePath(outline)} Z`);
+    writeAttribute(view.marking, 'd', `${curvePath(marking)} L 20 7 L -20 7 Z`);
+    writeAttribute(view.toes, 'd', `${curvePath(toes.slice(0, 6))} ${curvePath(toes.slice(6))}`);
+  }
+
+  const ink = wristInk(paw, view.contour, desk, unit, view.side === 'left');
+  writeAttribute(view.group, 'transform', `translate(${point(paw.x / unit, paw.y / unit)}) rotate(${number(paw.angle * 180 / Math.PI)})`);
+  writeAttribute(view.fill, 'd', `${ink} Z`);
+  writeAttribute(view.ink, 'd', ink);
+}
+
+export function createDeskPaws(svg) {
+  if (svg.namespaceURI !== svgNamespace || svg.localName !== 'svg') {
+    throw new Error('Could not initialize the desk paw SVG');
+  }
+  const defs = appendSvg(svg, 'defs');
+  const paws = [createPawView(svg, defs, 'left'), createPawView(svg, defs, 'right')];
   return (scene) => {
-    const { width, height, pixelRatio } = scene;
-    const pixelsWide = Math.round(width * pixelRatio);
-    const pixelsHigh = Math.round(height * pixelRatio);
-    if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
-    if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
-    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    context.clearRect(0, 0, width, height);
-    const scale = width / 340;
-    const left = getPaw(scene, 'left');
-    drawPaw(context, left.grip ? grips : cels, left, scale, scene.desk, true);
-    drawPaw(context, cels, getPaw(scene, 'right'), scale, scene.desk, false);
+    const { width, height, desk } = scene;
+    if (width <= 0 || height <= 0) return;
+    const unit = width / sceneWidth;
+    writeAttribute(svg, 'viewBox', `0 0 ${sceneWidth} ${number(height / unit)}`);
+    for (const paw of paws) updatePaw(paw, getPaw(scene, paw.side), desk, unit);
   };
 }

@@ -40,6 +40,22 @@ function strikeHeight(t, hold, accent) {
     - 1.1 * descent * (1 - release) + rebound;
 }
 
+function sampleInputStrike(contacts, time) {
+  let down = false;
+  let lift = 0;
+  let depth = 0;
+  let pressure = 0;
+  for (const at of contacts) {
+    const t = time - at;
+    down ||= t >= 0 && t < 48;
+    pressure = Math.max(pressure, envelope(t, -65, 12, 48, 155));
+    const stroke = strikeHeight(t, 48, 0.72);
+    lift = Math.max(lift, stroke - 4.2);
+    depth = Math.max(depth, 4.2 - stroke);
+  }
+  return { height: 4.2 - depth + lift * (1 - depth / 5.3), pressure, down };
+}
+
 function typingPaw(time, side, contacts) {
   const left = side === 'left';
   const travel = left ? envelope(time, 185, 575, 2780, 3260)
@@ -72,7 +88,7 @@ export function createInputTyping() {
 
   function travelAt(paw, time) {
     if (!paw) return 0;
-    const outward = paw.returning ? paw.from : paw.from + (1 - paw.from) * ease(time, paw.start, paw.ready);
+    const outward = paw.interruptedStrike ? paw.from : paw.from + (1 - paw.from) * ease(time, paw.start, paw.ready);
     return outward * (1 - ease(time, paw.release, paw.release + paw.returnDuration));
   }
 
@@ -106,21 +122,16 @@ export function createInputTyping() {
       const paw = paws[side];
       const travel = travelAt(paw, time);
       if (!travel) return cels.rest;
-      let down = false;
-      let lift = 0;
-      let depth = 0;
-      let pressure = 0;
-      for (const at of paw.contacts) {
-        const t = time - at;
-        down ||= t >= 0 && t < 48;
-        pressure = Math.max(pressure, envelope(t, -65, 12, 48, 155));
-        const stroke = strikeHeight(t, 48, 0.72);
-        lift = Math.max(lift, stroke - 4.2);
-        depth = Math.max(depth, 4.2 - stroke);
+      let { height, pressure, down } = paw.interruptedStrike ?? sampleInputStrike(paw.contacts, time);
+      if (paw.interruptedStrike) {
+        const settling = 1 - ease(time, paw.release, paw.release + 85);
+        height = 4.2 + (height - 4.2) * settling;
+        pressure *= settling;
+        down = false;
       }
       weight += pressure * (side === 'left' ? -1 : 1);
       impact = Math.max(impact, pressure);
-      return keyPaw(side === 'left', travel, 4.2 - depth + lift * (1 - depth / 5.3), down && travel > 0.99);
+      return keyPaw(side === 'left', travel, height, down && travel > 0.99);
     }
     const left = sample('left');
     const right = sample('right');
@@ -133,10 +144,9 @@ export function createInputTyping() {
   }
   function returnToMouse(time) {
     const paw = paws.left;
-    if (!paw || paw.returning) return;
-    // Gesture samples keep arriving throughout the return. Pick the route once
-    // and release any queued key contacts as soon as this paw takes the mouse.
-    paws.left = { from: travelAt(paw, time), release: time, returning: true,
+    if (!paw || paw.interruptedStrike) return;
+    // Let the paw lift from the current strike while dropping queued key contacts.
+    paws.left = { from: travelAt(paw, time), release: time, interruptedStrike: sampleInputStrike(paw.contacts, time),
       contacts: [], returnDuration: 145 };
     next = 'right';
   }
