@@ -4,6 +4,8 @@
 
 ## 安装
 
+从 [Releases 页面](https://github.com/MoMeak9/live2D-cat/releases/latest) 下载最新版本。每个版本都附有 Windows 和 macOS 的安装包，以及用来核对下载文件的 `SHA256SUMS.txt`。
+
 **Windows x64** 下载 `Siamese-Cat-版本号-win-x64.zip`，或选择体积更小的同名 `.7z`。完整解压后打开 `Siamese-Cat.exe`，在系统托盘的猫咪图标上点右键可打开菜单。便携版未签名。Windows 11 24H2 可以用资源管理器解压 `.7z`，其他系统可以用支持 7z 的解压工具。[Microsoft 的解压说明](https://support.microsoft.com/zh-cn/windows/experience/storage-filemanagement/zip-and-unzip-files)
 
 **macOS**
@@ -12,7 +14,9 @@
 2. 将「暹暹」拖进「应用程序」，再从「应用程序」打开它。猫咪会出现在屏幕右下角。
 3. 在菜单栏点击爪印，可以隐藏、显示、切换置顶、移回右下角或退出。
 
-首次打开可能会遇到 Gatekeeper 提示。此本地构建使用临时签名，尚未经过 Apple 公证。若系统阻止打开，可以在尝试打开后进入「系统设置 → 隐私与安全性」，针对暹暹选择「仍要打开」。[Apple 的打开说明](https://support.apple.com/zh-cn/102445)
+首次打开可能会遇到 Gatekeeper 提示。安装包使用临时签名，尚未经过 Apple 公证。若系统阻止打开，可以在尝试打开后进入「系统设置 → 隐私与安全性」，针对暹暹选择「仍要打开」。[Apple 的打开说明](https://support.apple.com/zh-cn/102445)
+
+**核对下载文件**（可选） 把 `SHA256SUMS.txt` 和安装包放在同一个文件夹，在 macOS 的终端里运行 `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`，显示 `OK` 即文件完整。在 Windows 上可以运行 `certutil -hashfile 文件名 SHA256`，再和 `SHA256SUMS.txt` 里对应的一行比较。
 
 ## 互动
 
