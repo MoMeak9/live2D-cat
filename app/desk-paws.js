@@ -268,7 +268,7 @@ function createPawView(svg, defs, shadows, shadowPaint, side) {
 
 // A soft shadow on the surface under the paw. It widens and fades as the paw
 // rises, and stays off the mouse, which is painted with its own shading.
-function updateShadow(view, paw, unit) {
+function updateShadow(view, paw, unit, sceneUnit) {
   const strength = paw.surface === 'mouse' ? 0 : clamp(1 - paw.lift / 15) * (paw.surface === 'keys' ? 0.85 : 1);
   writeAttribute(view.shadow, 'opacity', number(strength));
   if (!strength) return;
@@ -277,13 +277,16 @@ function updateShadow(view, paw, unit) {
   // Centre of the palm in paw coordinates, dropped onto the surface below.
   const cx = paw.x + 6 * unit * sin;
   const cy = paw.y - 6 * unit * cos + paw.lift * unit + 1.5 * unit;
-  writeAttribute(view.shadow, 'cx', number(cx / unit));
-  writeAttribute(view.shadow, 'cy', number(cy / unit));
-  writeAttribute(view.shadow, 'rx', number(12 + paw.lift * 0.35));
-  writeAttribute(view.shadow, 'ry', number(4 + paw.lift * 0.12));
+  const scale = unit / sceneUnit;
+  writeAttribute(view.shadow, 'cx', number(cx / sceneUnit));
+  writeAttribute(view.shadow, 'cy', number(cy / sceneUnit));
+  writeAttribute(view.shadow, 'rx', number((12 + paw.lift * 0.35) * scale));
+  writeAttribute(view.shadow, 'ry', number((4 + paw.lift * 0.12) * scale));
 }
 
-function updatePaw(view, paw, desk, unit) {
+// `unit` is the size of one paw unit in scene pixels and `sceneUnit` one
+// unit of the SVG's viewBox; they differ when the cat is drawn smaller.
+function updatePaw(view, paw, desk, unit, sceneUnit) {
   const frames = paw.grip ? gripDrawings : drawings;
   if (view.contour?.frames !== frames || view.contour?.shape !== paw.shape) {
     const samples = sampleDrawing(frames, paw.shape);
@@ -300,7 +303,8 @@ function updatePaw(view, paw, desk, unit) {
   }
 
   const { path, fade } = wristInk(paw, view.contour, desk, unit, view.side === 'left');
-  writeAttribute(view.group, 'transform', `translate(${point(paw.x / unit, paw.y / unit)}) rotate(${number(paw.angle * 180 / Math.PI)})`);
+  writeAttribute(view.group, 'transform', `translate(${point(paw.x / sceneUnit, paw.y / sceneUnit)})`
+    + ` rotate(${number(paw.angle * 180 / Math.PI)}) scale(${number(unit / sceneUnit)})`);
   writeAttribute(view.fill, 'd', `${path} Z`);
   writeAttribute(view.ink, 'd', path);
 
@@ -310,7 +314,7 @@ function updatePaw(view, paw, desk, unit) {
   if (fade) for (const name of ['x1', 'y1', 'x2', 'y2']) writeAttribute(furFade.gradient, name, number(fade[name]));
   writeAttribute(view.fill, 'fill', fade ? furFade.paint : palette.fur);
   writeAttribute(view.ink, 'stroke', fade ? inkFade.paint : palette.ink);
-  updateShadow(view, paw, unit);
+  updateShadow(view, paw, unit, sceneUnit);
 }
 
 export function createDeskPaws(svg) {
@@ -327,9 +331,12 @@ export function createDeskPaws(svg) {
   const shadows = appendSvg(svg, 'g', { 'data-paw-part': 'shadows' });
   const paws = ['left', 'right'].map(side => createPawView(svg, defs, shadows, `url(#${shadowId})`, side));
   return (scene) => {
-    const { width, height, desk, unit } = scene;
+    const { width, height, desk, unit, pawScale = 1 } = scene;
     if (width <= 0 || height <= 0) return;
     writeAttribute(svg, 'viewBox', `0 0 ${sceneWidth} ${number(height / unit)}`);
-    for (const paw of paws) updatePaw(paw, getPaw(scene, paw.side), desk, unit);
+    // Paw sizes, lifts and reaches follow the size of the cat.
+    const pawUnit = unit * pawScale;
+    const pawScene = { ...scene, unit: pawUnit };
+    for (const paw of paws) updatePaw(paw, getPaw(pawScene, paw.side), desk, pawUnit, unit);
   };
 }
