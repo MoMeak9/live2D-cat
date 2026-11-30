@@ -44,13 +44,13 @@ macOS 默认生成通用 DMG，也可以执行 `npm run build:mac -- arm64` 或 
 
 Windows 默认生成 x64 ZIP。使用支持 7zip 写入的 bsdtar 时，可以执行 `npm run build:win -- 7z` 生成 x64 的 LZMA2 压缩包。
 
-`app/assets/siamese.png`、`app/assets/keyboard.png` 和 `app/assets/desk-mouse.png` 是用内置 ImageGen 创作的暹罗猫、键盘和鼠标。桌面上的动画分成几个模块，由 `app/desk-scene.js` 用同一个动画帧循环驱动，桌面静止时循环自动停下：
+`app/assets/siamese.png` 是用内置 ImageGen 创作的暹罗猫。画面排在一个 340 × 340 的方形舞台上，窗口只显示下方的 340 × 280，猫头顶多余的空白被裁掉。猫按 `--cat-scale`（0.86）缩小，按 `--cat-raise` 抬高，让键盘和鼠标显得更大，手臂长度也更自然，这两个值在 `app/pet.css` 里。桌面上的动画分成几个模块，由 `app/desk-scene.js` 用同一个动画帧循环驱动，桌面静止时循环自动停下：
 
 - `app/paw-motion.js` 生成爪子的姿势：脚本化的两段敲击、跟随真实按键的敲击和伸爪。每只爪有一个常用键和几颗相邻的键，敲击之间会抬爪跳到邻键，离下一次落键太近时留在原键。
-- `app/desk-paws.js` 用 SVG 画两只前爪。掌面和手腕连成一块不透明的色面，毛色与猫身一致，手臂在桌沿以上渐隐进胸口。趾线随握持、抬起和落键的轮廓连续变化，爪下有随高度变淡的软阴影。
-- `app/keyboard-view.js` 在 canvas 上逐像素绘制朝向小猫的透视键盘面，任何设备像素比下都清晰，每颗键帽可以单独按下。爪子按到哪颗键，哪颗键就随落爪深度下沉，重击时整块键盘轻轻一顿。
+- `app/desk-paws.js` 用 SVG 画两只短胖的卡通前爪。手臂是从猫肩到手腕的一段直的软管，伸向远处的键也不会弯折或扭转；爪子顺着前臂方向，是一只带三颗趾豆的圆手套。蜷起、压扁、张开只改变同一个模板的几个尺寸，过渡时不会变形。毛色与猫身一致，手臂在肩部渐隐进胸口，爪下有随高度变淡的软阴影。
+- `app/desk-props.js` 把键盘、鼠标垫和鼠标当作立在桌面上的小模型，以厘米为单位建模，再按桌面四个角推出的透视画到 canvas 上，三件道具和桌面的透视一致。键盘空格键朝向小猫，观众看到的是较高的后壁和键帽背面。按键时键帽沿高度方向下沉，只重画被按键附近的一小块；鼠标在垫子上移动、转动时按当时位置重新投影，左键按下时会下沉。
 - `app/mouse-motion.js` 让鼠标以略带惯性的弹簧跟随光标，并处理按下、按住和补放点击。鼠标随握着它的前臂转动，右爪与鼠标共用同一个位移和转角。
 
-敲击节奏同时驱动落爪、键帽下沉，以及 Cubism 的胸肩侧移和前倾。用安装了 Pillow 的 Python 运行 `python3 rig/prepare-desk-art.py` 可以重建猫咪和道具贴图。原图与生成提示词见 [rig/art/README.md](rig/art/README.md)。
+敲击节奏同时驱动落爪、键帽下沉，以及 Cubism 的胸肩侧移和前倾。用安装了 Pillow 的 Python 运行 `python3 rig/prepare-desk-art.py` 可以重建猫咪贴图。原图与生成提示词见 [rig/art/README.md](rig/art/README.md)。
 
 修改 Cubism 绑定时，使用 Rust 工具链运行 `rig/build-model.sh` 重建 `.moc3`。运行时使用官方 Cubism Core，第三方说明见 `app/THIRD-PARTY-NOTICES.txt`。[Cubism Core](https://docs.live2d.com/en/cubism-sdk-manual/cubism-core/) · [Ayatsuri2D 导出工具](https://github.com/Ayatsuri2D/ayatsuri_2d/blob/170d889986ede267ace09ee388bca05c8788f9b7/LICENSING.md)

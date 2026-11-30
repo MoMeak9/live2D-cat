@@ -15,7 +15,7 @@
 export const typingDuration = 3380;
 export const stretchDuration = 1430;
 
-// Key ids are `${row}-${column}` from keyboard-view.js. Row 2 (with the
+// Key ids are `${row}-${column}` from desk-props.js. Row 2 (with the
 // spacebar) is nearest the cat. Each paw types around a home key; every key it
 // reaches for is a neighbour of home, so a hop never crosses the keyboard.
 export const pawKeys = {

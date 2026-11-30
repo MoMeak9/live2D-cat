@@ -30,10 +30,8 @@ let nextIdleStretch = performance.now() + 19000 + Math.random() * 12000;
 const desk = createDeskScene({
   scene,
   pet,
-  keyboard: document.querySelector('#keyboard'),
-  keyCanvas: document.querySelector('#keyboard-keys'),
-  keyArt: document.querySelector('#keyboard-art'),
-  mouse: document.querySelector('#mouse'),
+  mouseCanvas: document.querySelector('#mouse-layer'),
+  keyboardCanvas: document.querySelector('#keyboard-layer'),
   paws: document.querySelector('#desk-paws'),
   reducedMotion,
   onStart(kind, automatic) {

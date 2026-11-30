@@ -4,8 +4,7 @@
 }
 
 html,
-body,
-.desktop-pet {
+body {
   width: 100%;
   height: 100%;
   margin: 0;
@@ -14,14 +13,37 @@ body,
   user-select: none;
 }
 
+/* The scene is laid out on a square stage. The window is shorter and shows
+   its lower part; the empty space above the cat's head is cut off. */
 .desktop-pet {
   --ink: #47342e;
-  --portrait-width: min(260px, 76.47vw);
-  --back-left-x: 3.24%;
-  --back-left-y: 65.29%;
-  --back-right-x: 96.76%;
-  --back-right-y: 79.12%;
-  position: relative;
+  /* The cat is drawn a little smaller than its artwork so the keyboard and
+     mouse look larger beside it. desk-scene.js reads this as well. */
+  --cat-scale: 0.86;
+  /* Lifts the cat above its seat so more of the chest shows over the desk
+     and the arms reach the keyboard at a natural length. */
+  --cat-raise: 4.1%;
+  --portrait-width: calc(76.47vw * var(--cat-scale));
+  /* Back edge of the desk (top of its ink line) and the corners of the
+     tabletop. The desk slants only slightly toward the right. */
+  --back-left-x: 3.2%;
+  --back-left-y: 68.5%;
+  --back-right-x: 96.8%;
+  --back-right-y: 73.3%;
+  --top-left-x: 3.5%;
+  --top-left-y: 69.5%;
+  --top-right-x: 96.5%;
+  --top-right-y: 74.2%;
+  --front-right-x: 96%;
+  --front-right-y: 94%;
+  --front-left-x: 3.8%;
+  --front-left-y: 92.6%;
+  position: absolute;
+  inset: auto 0 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
 }
 
 .cat-behind-desk {
@@ -34,11 +56,12 @@ body,
   );
 }
 
+/* Scaled about the middle of the chest, where it meets the desk edge. */
 .pet {
   appearance: none;
   position: absolute;
-  left: 20.59%;
-  top: 21.18%;
+  left: calc(50.59% - var(--portrait-width) * 0.393);
+  top: calc(73.53% - var(--cat-raise) - var(--portrait-width) * 0.6846);
   width: var(--portrait-width);
   aspect-ratio: 4 / 5;
   padding: 0;
@@ -93,6 +116,7 @@ body,
 
 .desk,
 .desk-surface,
+.desk-layer,
 .desk-paws {
   position: absolute;
   inset: 0;
@@ -103,6 +127,12 @@ body,
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* desk-scene.js sizes each prop layer to the area it draws in. */
+.desk-layer {
+  display: block;
+  inset: auto;
 }
 
 .desk-surface::before,
@@ -116,7 +146,8 @@ body,
   background: var(--ink);
   clip-path: polygon(
     var(--back-left-x) var(--back-left-y), var(--back-right-x) var(--back-right-y),
-    95.6% 95.5%, 95.1% 98%, 4.5% 94.8%, 3.8% 92.3%
+    var(--front-right-x) var(--front-right-y), calc(var(--front-right-x) - 0.5%) calc(var(--front-right-y) + 2.5%),
+    calc(var(--front-left-x) + 0.7%) calc(var(--front-left-y) + 2.5%), var(--front-left-x) var(--front-left-y)
   );
 }
 
@@ -125,103 +156,27 @@ body,
     radial-gradient(circle, #79594b22 0 0.4px, transparent 0.65px) 1px 2px / 7px 9px,
     radial-gradient(circle, #79594b13 0 0.4px, transparent 0.7px) 3px 4px / 11px 13px,
     #f8efe4;
-  clip-path: polygon(3.55% 66.3%, 96.45% 79.95%, 95.6% 95.5%, 3.8% 92.3%);
+  clip-path: polygon(
+    var(--top-left-x) var(--top-left-y), var(--top-right-x) var(--top-right-y),
+    var(--front-right-x) var(--front-right-y), var(--front-left-x) var(--front-left-y)
+  );
 }
 
-.keyboard,
-.mouse-station,
-.desk-mouse,
-.mouse-pad,
 .desk-point {
   position: absolute;
   display: block;
 }
 
-.keyboard {
-  left: 40.6%;
-  top: 75.4%;
-  width: 43.5%;
-  aspect-ratio: 620 / 151;
-  transform: rotate(8.4deg) skewX(-9deg);
-  translate: 0 var(--keyboard-dip, 0px);
-}
-
-/* keyboard-view.js draws the key bed turned toward the cat. Until it is
-   ready, the painted keyboard is shown as is. */
-.keyboard-keys {
-  position: absolute;
-  display: block;
-  pointer-events: none;
-}
-
-.keyboard:not([data-keys]) .keyboard-keys {
-  visibility: hidden;
-}
-
-.keyboard img,
-.desk-mouse img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  filter: drop-shadow(0 1px 0 #47342e30);
-}
-
-.mouse-station {
-  left: 14.2%;
-  top: 71.9%;
-  width: 25.2%;
-  height: 17.5%;
-}
-
-.mouse-pad {
-  inset: 0;
-  border: 1px solid #665951;
-  border-radius: 8px;
-  background:
-    radial-gradient(circle, #514e5a26 0 0.4px, transparent 0.7px) 2px 1px / 5px 7px,
-    #b4afb2;
-  box-shadow: 0 1px 0 #47342e30;
-  transform: rotate(8.4deg) skewX(-10deg);
-}
-
-.desk-mouse {
-  left: 55.5%;
-  top: 49%;
-  width: 53.5%;
-  aspect-ratio: 256 / 182;
-  translate: calc(-50% + var(--mouse-x, 0px)) calc(-50% + var(--mouse-y, 0px));
-  /* The paw holds the primary button, so the mouse swivels about that point. */
-  transform-origin: 57% 59.5%;
-  rotate: var(--mouse-turn, 0deg);
-}
-
-/* Only the near click plate travels; the wheel and case rest on the mat. */
-.desk-mouse::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: center / contain no-repeat url('./assets/desk-mouse.png');
-  clip-path: polygon(40.5% 44%, 49% 47%, 57% 53%, 62% 60%, 64% 68%,
-    63% 77%, 58% 85%, 50% 89%, 40% 92%, 28% 93%, 20% 92%,
-    24% 80%, 29% 77%, 32% 66%, 35% 57%, 33% 54%);
-  translate: 0 var(--button-dip, 0px);
-  opacity: var(--primary-pressure, 0);
-  filter: brightness(0.92);
-}
-
 .desk-back-left { left: var(--back-left-x); top: var(--back-left-y); }
 .desk-back-right { left: var(--back-right-x); top: var(--back-right-y); }
-.mouse-pad-center { left: 50%; top: 50%; }
-.mouse-pad-right { left: 62%; top: 50%; }
-.mouse-pad-near { left: 50%; top: 61%; }
-/* Inner toe on the primary button. The blue wheel is farther forward/left. */
-#mouse-contact { left: 57%; top: 59.5%; translate: 0 var(--button-dip, 0px); }
+.desk-top-left { left: var(--top-left-x); top: var(--top-left-y); }
+.desk-top-right { left: var(--top-right-x); top: var(--top-right-y); }
+.desk-front-right { left: var(--front-right-x); top: var(--front-right-y); }
+.desk-front-left { left: var(--front-left-x); top: var(--front-left-y); }
 
 .feedback {
   position: absolute;
-  top: 26.8%;
+  top: calc(73.53% - var(--cat-raise) - var(--portrait-width) * 0.6116);
   left: calc(50% + var(--portrait-width) * 0.32);
   width: 24px;
   height: 39%;

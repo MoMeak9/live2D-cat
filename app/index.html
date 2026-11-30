@@ -18,23 +18,14 @@
       </div>
       <div class="desk" aria-hidden="true">
         <span class="desk-surface"></span>
-        <span class="mouse-station">
-          <span class="mouse-pad">
-            <span id="mouse-pad-center" class="desk-point mouse-pad-center"></span>
-            <span id="mouse-pad-right" class="desk-point mouse-pad-right"></span>
-            <span id="mouse-pad-near" class="desk-point mouse-pad-near"></span>
-          </span>
-          <span id="mouse" class="desk-mouse">
-            <img src="./assets/desk-mouse.png" alt="" draggable="false">
-            <span id="mouse-contact" class="desk-point"></span>
-          </span>
-        </span>
-        <span id="keyboard" class="keyboard">
-          <img id="keyboard-art" src="./assets/keyboard.png" alt="" draggable="false">
-          <canvas id="keyboard-keys" class="keyboard-keys"></canvas>
-        </span>
+        <canvas id="mouse-layer" class="desk-layer"></canvas>
+        <canvas id="keyboard-layer" class="desk-layer"></canvas>
         <span id="desk-back-left" class="desk-point desk-back-left"></span>
         <span id="desk-back-right" class="desk-point desk-back-right"></span>
+        <span id="desk-top-left" class="desk-point desk-top-left"></span>
+        <span id="desk-top-right" class="desk-point desk-top-right"></span>
+        <span id="desk-front-right" class="desk-point desk-front-right"></span>
+        <span id="desk-front-left" class="desk-point desk-front-left"></span>
       </div>
       <svg id="desk-paws" class="desk-paws" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"></svg>
       <div id="feedback" class="feedback" aria-hidden="true"></div>

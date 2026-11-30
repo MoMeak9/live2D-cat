@@ -5,7 +5,9 @@ const { spawn } = require('node:child_process');
 
 const PET_PARTITION = 'pet-window';
 const PET_URL = 'pet://app/index.html';
-const SIZE = 340;
+// The window shows the lower part of a 340 × 340 stage (see pet.css).
+const WIDTH = 340;
+const HEIGHT = 280;
 const EDGE_GAP = 18;
 const DRAG_DISTANCE = 5;
 const CURSOR_SAMPLE_MS = 33;
@@ -42,8 +44,9 @@ function readSettings() {
     return {
       alwaysOnTop: data.alwaysOnTop !== false,
       followInput: data.followInput === true,
+      // Positions saved for a taller window keep the cat where it was on screen.
       position: Number.isSafeInteger(data.x) && Number.isSafeInteger(data.y)
-        ? { x: data.x, y: data.y }
+        ? { x: data.x, y: data.y + (Number.isSafeInteger(data.height) ? data.height : 340) - HEIGHT }
         : undefined,
     };
   } catch (error) {
@@ -61,7 +64,7 @@ function saveSettings() {
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const { alwaysOnTop, followInput } = settings;
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ x, y, alwaysOnTop, followInput }));
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ x, y, height: HEIGHT, alwaysOnTop, followInput }));
     fs.renameSync(`${file}.tmp`, file);
   } catch (error) {
     console.error('Could not save pet settings:', error);
@@ -70,14 +73,14 @@ function saveSettings() {
 
 function defaultPosition() {
   const { x, y, width, height } = screen.getPrimaryDisplay().workArea;
-  return { x: x + width - SIZE - EDGE_GAP, y: y + height - SIZE - EDGE_GAP };
+  return { x: x + width - WIDTH - EDGE_GAP, y: y + height - HEIGHT - EDGE_GAP };
 }
 
-function fitToWorkArea(position, display = screen.getDisplayMatching({ ...position, width: SIZE, height: SIZE })) {
+function fitToWorkArea(position, display = screen.getDisplayMatching({ ...position, width: WIDTH, height: HEIGHT })) {
   const { x, y, width, height } = display.workArea;
   return {
-    x: Math.max(x, Math.min(position.x, x + width - SIZE)),
-    y: Math.max(y, Math.min(position.y, y + height - SIZE)),
+    x: Math.max(x, Math.min(position.x, x + width - WIDTH)),
+    y: Math.max(y, Math.min(position.y, y + height - HEIGHT)),
   };
 }
 
@@ -311,8 +314,8 @@ function createWindow() {
   const position = fitToWorkArea(settings.position ?? defaultPosition());
   petWindow = new BrowserWindow({
     ...position,
-    width: SIZE,
-    height: SIZE,
+    width: WIDTH,
+    height: HEIGHT,
     title: app.getName(),
     frame: false,
     transparent: true,
