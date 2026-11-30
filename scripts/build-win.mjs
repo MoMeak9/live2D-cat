@@ -11,6 +11,11 @@ const archiveFormat = process.argv[2] ?? 'zip'
 if (!['zip', '7z'].includes(archiveFormat)) {
   throw new Error('支持的压缩格式为 zip 和 7z')
 }
+// The archives need bsdtar (libarchive). macOS and Windows ship it as `tar`;
+// on Linux, or to use another build, point BSDTAR at it. On Windows, prefer
+// the system copy over GNU tar from Git, which cannot write zip or 7z.
+const bsdtar = process.env.BSDTAR
+  || (process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar')
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const { version, devDependencies } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
@@ -33,7 +38,7 @@ try {
   const archiveOptions = archiveFormat === '7z'
     ? ['--format=7zip', '--options', '7zip:compression=lzma2,7zip:compression-level=9']
     : ['-a']
-  execFileSync('tar', [...archiveOptions, '-cf', join(work, archive), '-C', work, 'Siamese-Cat'], { stdio: 'inherit' })
+  execFileSync(bsdtar, [...archiveOptions, '-cf', join(work, archive), '-C', work, 'Siamese-Cat'], { stdio: 'inherit' })
   await rename(join(work, archive), join(dist, archive))
   console.log(join(dist, archive))
 } finally {

@@ -1,0 +1,152 @@
+# Builds every package on each push and pull request. When package.json on
+# master carries a version that has no tag yet, it also tags that version
+# and publishes a GitHub Release with all packages and their checksums.
+name: Build and release
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Packaging downloads the Electron builds it needs; the binary for the
+  # build machine itself is never run.
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+  # package-lock.json resolves packages from a regional npm mirror. Fetch the
+  # same tarballs (checked against the lockfile's integrity hashes) from the
+  # npm registry instead.
+  npm_config_replace_registry_host: always
+
+jobs:
+  version:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: check
+        name: Decide whether to release
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          release=false
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "$tag" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+              exit 1
+            fi
+            release=true
+          elif [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$GITHUB_REF" = refs/heads/master ] \
+            && ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            release=true
+          fi
+          echo "Version $version, release: $release"
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "release=$release"
+          } >> "$GITHUB_OUTPUT"
+
+  mac:
+    name: macOS ${{ matrix.arch }}
+    needs: version
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [universal, arm64, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-mac-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - run: npm run build:mac -- ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows x64 ${{ matrix.format }}
+    needs: version
+    # Cross-built on Linux: Electron Packager edits the .exe resources in
+    # JavaScript, Go cross-compiles the input helper, and Ubuntu's bsdtar
+    # writes both zip and LZMA2 7z archives.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [zip, 7z]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-linux-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - run: npm run build:win -- ${{ matrix.format }}
+        env:
+          BSDTAR: bsdtar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.format }}
+          path: dist/*.${{ matrix.format }}
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish ${{ needs.version.outputs.tag }}
+    needs: [version, mac, windows]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write checksums
+        working-directory: dist
+        run: sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          # Creates the tag at this commit unless a pushed tag already exists.
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" \
+            --title "暹暹 $TAG" --generate-notes

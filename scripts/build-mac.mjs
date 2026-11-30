@@ -23,6 +23,19 @@ const stage = join(work, 'app-source')
 const image = join(work, 'disk-image')
 const output = join(dist, `Siamese-Cat-${version}-mac-${architecture}.dmg`)
 const run = (tool, args) => execFileSync(tool, args, { stdio: 'inherit' })
+// hdiutil occasionally reports "Resource busy" on shared build machines.
+// A short pause and another attempt is enough.
+function runWithRetry(tool, args, attempts = 3) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return run(tool, args)
+    } catch (error) {
+      if (attempt >= attempts) throw error
+      console.warn(`${tool} failed (attempt ${attempt} of ${attempts}); retrying`)
+      execFileSync('sleep', [String(5 * attempt)])
+    }
+  }
+}
 
 try {
   await stageApp(root, stage)
@@ -55,7 +68,7 @@ try {
   run('codesign', ['--force', '--deep', '--sign', '-', imageBundle])
   run('codesign', ['--verify', '--deep', '--strict', imageBundle])
   const temporaryDmg = join(work, 'Siamese-Cat.dmg')
-  run('hdiutil', ['create', '-volname', productName, '-fs', 'HFS+', '-format', 'ULMO', '-srcfolder', image, temporaryDmg])
+  runWithRetry('hdiutil', ['create', '-ov', '-volname', productName, '-fs', 'HFS+', '-format', 'ULMO', '-srcfolder', image, temporaryDmg])
   run('hdiutil', ['verify', temporaryDmg])
   await rename(temporaryDmg, output)
   console.log(output)

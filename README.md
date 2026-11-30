@@ -42,7 +42,7 @@ npm run build:win
 
 macOS 默认生成通用 DMG，也可以执行 `npm run build:mac -- arm64` 或 `npm run build:mac -- x64` 生成单架构 DMG。DMG 使用 ULMO（LZMA）压缩。
 
-Windows 默认生成 x64 ZIP。使用支持 7zip 写入的 bsdtar 时，可以执行 `npm run build:win -- 7z` 生成 x64 的 LZMA2 压缩包。
+Windows 默认生成 x64 ZIP。使用支持 7zip 写入的 bsdtar 时，可以执行 `npm run build:win -- 7z` 生成 x64 的 LZMA2 压缩包。系统自带的 `tar` 不是 bsdtar 时（例如 Linux），用 `BSDTAR` 环境变量指定它，例如 `BSDTAR=bsdtar npm run build:win -- 7z`。Windows 版也可以在 macOS 或 Linux 上交叉打包。
 
 `app/assets/siamese.png` 是用内置 ImageGen 创作的暹罗猫。画面排在一个 340 × 340 的方形舞台上，窗口只显示下方的 340 × 280，猫头顶多余的空白被裁掉。猫按 `--cat-scale`（0.86）缩小，按 `--cat-raise` 抬高，让键盘和鼠标显得更大，手臂长度也更自然，这两个值在 `app/pet.css` 里。桌面上的动画分成几个模块，由 `app/desk-scene.js` 用同一个动画帧循环驱动，桌面静止时循环自动停下：
 
@@ -54,3 +54,9 @@ Windows 默认生成 x64 ZIP。使用支持 7zip 写入的 bsdtar 时，可以�
 敲击节奏同时驱动落爪、键帽下沉，以及 Cubism 的胸肩侧移和前倾。用安装了 Pillow 的 Python 运行 `python3 rig/prepare-desk-art.py` 可以重建猫咪贴图。原图与生成提示词见 [rig/art/README.md](rig/art/README.md)。
 
 修改 Cubism 绑定时，使用 Rust 工具链运行 `rig/build-model.sh` 重建 `.moc3`。运行时使用官方 Cubism Core，第三方说明见 `app/THIRD-PARTY-NOTICES.txt`。[Cubism Core](https://docs.live2d.com/en/cubism-sdk-manual/cubism-core/) · [Ayatsuri2D 导出工具](https://github.com/Ayatsuri2D/ayatsuri_2d/blob/170d889986ede267ace09ee388bca05c8788f9b7/LICENSING.md)
+
+## 自动构建与发布
+
+`.github/workflows/build.yml` 在每次推送到 `master`、向 `master` 提交 PR、推送 `v*` 标签或手动运行时，并行打出全部安装包：macOS 的 universal、arm64、x64 三个 DMG，以及 Windows x64 的 ZIP 和 7z。Windows 版在 Linux 上交叉打包。每次的产物都会上传到对应的 Actions 运行记录，保留 14 天。
+
+发布新版本时，只需修改 `package.json` 里的 `version`（例如 `npm version 0.9.1 --no-git-tag-version`），提交并推送到 `master`。流水线发现这个版本还没有对应的 `v版本号` 标签时，会在该提交上打标签，并创建 GitHub Release，附上全部安装包、`SHA256SUMS.txt` 和按提交记录生成的更新说明。版本号不变时只构建、不发布。也可以手动推送与版本号一致的 `v版本号` 标签来发布。发布使用仓库自带的令牌，不需要额外配置密钥。安装包和本地构建一样：macOS 使用临时签名、未经公证，Windows 未签名。
