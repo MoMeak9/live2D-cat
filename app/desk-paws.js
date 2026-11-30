@@ -2,7 +2,7 @@
 //
 // Each arm is a straight tube from a shoulder fixed on the cat to the wrist,
 // so it can stretch toward a key or the mouse without bending or twisting.
-// The mitt is built from one template: a rounded palm with three toe beans
+// The mitt is built from one template: a plump oval with three gentle toes
 // at the front. Curling, squashing and spreading only change a few of the
 // template's measurements, so every pose in between is a clean shape.
 // Everything is computed in scene coordinates; nothing is rotated in SVG.
@@ -17,7 +17,7 @@ const palette = {
   fur: '#f9dcc6',
   furShade: '#efcbb4',
   mitt: '#9d6b5a',
-  crease: '#6e4436',
+  crease: '#5e3a2e',
   grain: '#79594b',
   shadow: '#4e2b22',
 };
@@ -94,38 +94,39 @@ function mittShape({ curl, squash, spread }) {
   const length = paw.length * (1 - 0.2 * curl) * (1 - 0.14 * squash);
   const width = paw.width * (1 + 0.12 * squash + 0.07 * spread);
   const half = width / 2;
-  // Curled toes tuck under: the beans shrink and the front draws back.
+  // Curled toes tuck under: the front draws back.
   const tip = paw.toeReach * (1 - 0.45 * curl) * (1 - 0.25 * squash);
   const wristY = tip - length;
-  const bean = half * 0.31 * (1 + 0.1 * spread);
-  const beans = [1, 0, -1].map(i => ({ x: i * half * 0.6, y: tip - bean * (i ? 1.05 : 1), middle: !i }));
+  // The mitt is a plump oval bun that flares smoothly out of the wrist.
+  // Walking round it from the right side of the wrist, past the toes, to the
+  // left: `turn` is 0 at the front and ±`sweep` where the oval meets the
+  // wrist. The three toes are gentle swellings of the front edge.
+  const radiusY = length * 0.52;
+  const centreY = tip - radiusY;
+  const sweep = Math.PI * 0.7;
+  const toes = [-0.68, 0, 0.68];
+  const swell = 0.1 * (1 - 0.4 * curl) * (1 + 0.3 * spread);
+  const edge = turn => {
+    const bump = toes.reduce((sum, toe) => sum + Math.exp(-(((turn - toe) / 0.24) ** 2)), 0);
+    const grow = 1 + swell * bump;
+    return { x: half * Math.sin(turn) * grow, y: centreY + radiusY * Math.cos(turn) * grow };
+  };
+  const outline = [{ x: paw.wrist / 2, y: wristY }];
+  const steps = 18;
+  for (let i = 0; i <= steps; i++) outline.push(edge(sweep - (2 * sweep * i) / steps));
+  outline.push({ x: -paw.wrist / 2, y: wristY });
 
-  const outline = [
-    { x: paw.wrist / 2, y: wristY },
-    { x: half * 1.0, y: wristY + length * 0.46 },
-    { x: half * 0.97, y: tip - bean * 1.3 },
-  ];
-  // Round each toe bean, from the right-hand toe to the left-hand one. The
-  // notches between beans stay shallow so the front reads as soft bumps.
-  for (const centre of beans) {
-    const radius = centre.middle ? bean * 1.04 : bean;
-    for (const step of [0.24, 0.5, 0.76]) {
-      const angle = Math.PI * step;
-      outline.push({ x: centre.x + radius * Math.cos(angle), y: centre.y + radius * Math.sin(angle) });
-    }
-  }
-  outline.push(
-    { x: -half * 0.97, y: tip - bean * 1.3 },
-    { x: -half * 1.0, y: wristY + length * 0.46 },
-    { x: -paw.wrist / 2, y: wristY },
-  );
-
-  // Creases between the beans run a little way back over the paw.
-  const crease = 2.4 * (1 - 0.35 * curl);
-  const creases = [-0.3, 0.3].map(f => [
-    { x: f * width, y: tip - bean * 0.75 },
-    { x: f * width * 0.95, y: tip - bean * 0.75 - crease },
-  ]);
+  // Short creases run back from the dips between the toes.
+  const crease = 3 * (1 - 0.35 * curl);
+  const creases = [0.34, -0.34].map(turn => {
+    const start = edge(turn);
+    const toCentre = Math.hypot(start.x, start.y - centreY) || 1;
+    const inset = 0.6;
+    return [
+      { x: start.x - (start.x / toCentre) * inset, y: start.y - ((start.y - centreY) / toCentre) * inset },
+      { x: start.x - (start.x / toCentre) * (inset + crease), y: start.y - ((start.y - centreY) / toCentre) * (inset + crease) },
+    ];
+  });
   // The seal-point mitt covers the front of the paw like a sock: a rounded
   // edge across the paw, then the outline round the toes.
   const markY = wristY + length * 0.4;
