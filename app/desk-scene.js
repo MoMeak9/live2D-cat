@@ -266,8 +266,9 @@ export function createDeskScene({ scene, pet, mouseCanvas, keyboardCanvas, paws,
     const shifted = { ...desk, leftShoulder: shift(desk.leftShoulder), rightShoulder: shift(desk.rightShoulder) };
     const mouseState = renderMouse();
     const keysBusy = renderKeys();
-    renderPaws?.({
+    const pawsBusy = renderPaws?.({
       ...geometry,
+      elapsed,
       pawScale: geometry.catScale,
       desk: shifted,
       keyPoint: id => geometry.keyPoints.get(id),
@@ -276,7 +277,7 @@ export function createDeskScene({ scene, pet, mouseCanvas, keyboardCanvas, paws,
       reducedMotion: reducedMotion.matches,
       action: activity?.kind ?? 'rest',
     });
-    return Boolean(activity) || mouseBusy || seatBusy || keysBusy;
+    return Boolean(activity) || mouseBusy || seatBusy || keysBusy || Boolean(pawsBusy);
   }
 
   function tick(timestamp) {
