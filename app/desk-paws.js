@@ -31,8 +31,8 @@ const shoulderFade = 6;
 const edgeClearance = 0.5;
 // Soft follow-through. The mitt's squash and tilt chase their targets on
 // slightly bouncy springs (natural frequency in rad/s and damping ratio):
-// a paw stretches a little while it moves fast, squashes as it lands and
-// wobbles back, and its toes trail behind a sideways hop.
+// a paw stretches a little while it moves fast and wobbles back as it stops,
+// and its toes trail behind a sideways hop.
 const squashSpring = { frequency: 34, damping: 0.42 };
 const tiltSpring = { frequency: 22, damping: 0.5 };
 const stretchPerSpeed = 0.0012; // per paw unit per second
@@ -113,13 +113,14 @@ function furPath(from, to, unit, marks) {
 // The mitt in its own coordinates: +y points from the wrist toward the toes
 // and the origin is the middle of the toe pads. The outline goes from the
 // right side of the wrist around the toes to the left side.
-function mittShape({ curl, squash, spread }) {
+function mittShape({ curl, squash, spread, press = 0 }) {
   // A negative squash stretches the mitt: longer and a little narrower.
-  const length = paw.length * (1 - 0.2 * curl) * (1 - 0.14 * squash);
-  const width = paw.width * (1 + 0.12 * squash + 0.07 * spread);
+  const length = paw.length * (1 - 0.2 * curl) * (1 - 0.14 * squash) * (1 + 0.05 * press);
+  const width = paw.width * (1 + 0.12 * squash + 0.07 * spread + 0.05 * press);
   const half = width / 2;
-  // Curled toes tuck under: the front draws back.
-  const tip = paw.toeReach * (1 - 0.45 * curl) * (1 - 0.25 * squash);
+  // Curled toes tuck under: the front draws back. Pressing a key pushes the
+  // toes forward onto the cap, the way they press into the mouse.
+  const tip = paw.toeReach * (1 - 0.45 * curl) * (1 - 0.25 * squash) + 1.4 * press;
   const wristY = tip - length;
   // The mitt is a plump oval bun that flares smoothly out of the wrist.
   // Walking round it from the right side of the wrist, past the toes, to the
@@ -128,9 +129,9 @@ function mittShape({ curl, squash, spread }) {
   const radiusY = length * 0.52;
   const centreY = tip - radiusY;
   const sweep = Math.PI * 0.7;
-  const separation = 0.72 + 0.13 * spread;
+  const separation = 0.72 + 0.13 * spread + 0.05 * press;
   const toes = [-separation, 0, separation];
-  const swell = 0.17 + 0.13 * spread - 0.07 * curl;
+  const swell = 0.17 + 0.13 * spread - 0.07 * curl + 0.05 * press;
   const edge = turn => {
     const bump = toes.reduce((sum, toe) => sum + Math.exp(-(((turn - toe) / 0.24) ** 2)), 0);
     const grow = 1 + swell * bump;
@@ -164,7 +165,10 @@ function getPaw(scene, side) {
       y: lerp(home.y, key.y, travel) - lift * unit,
       lift: Math.max(0, lift),
       curl: smooth((lift - 0.3) / 4) * smooth(travel / 0.3 + 0.4),
-      squash: hand.press ?? 0,
+      // A pressed key pushes the toes forward instead of flattening the
+      // front of the mitt.
+      squash: 0,
+      press: hand.press ?? 0,
       spread: 0,
       tilt: (left ? 0.1 : -0.06) * arc,
       surface: travel > 0.6 ? 'keys' : 'desk',
