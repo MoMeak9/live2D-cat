@@ -8,27 +8,27 @@
 // centimetre of tabletop appears at that spot.
 
 const palette = {
-  ink: '#55302a',
-  softInk: '#6e4a40',
-  caseTop: '#f8e2ce',
-  caseWall: '#e3c3aa',
-  caseShade: '#cfa891',
-  well: '#a87d68',
-  keyTop: '#e5bfa8',
-  keyWall: '#cfa38c',
-  spaceTop: '#f9e6d4',
-  spaceWall: '#dcbba3',
-  accentTop: '#abbccb',
-  accentWall: '#8799ad',
-  padTop: '#b6b0b4',
-  padWall: '#8e878b',
-  padInk: '#655751',
-  mouseTop: '#f9e4d4',
-  mouseShade: '#e9c9b3',
-  mouseWall: '#d4ad97',
-  wheel: '#9db1c3',
-  wheelShade: '#73879b',
-  shadow: 'rgba(85, 48, 42, 0.16)',
+  ink: '#24242c',
+  softInk: '#435368',
+  caseTop: '#9dc9df',
+  caseWall: '#4b6f90',
+  caseShade: '#335774',
+  well: '#344c66',
+  keyTop: '#c7e2f1',
+  keyWall: '#78a7c2',
+  spaceTop: '#e5f1f6',
+  spaceWall: '#a0bfce',
+  accentTop: '#64bfcd',
+  accentWall: '#39889b',
+  padTop: '#7494a2',
+  padWall: '#4f687d',
+  padInk: '#344758',
+  mouseTop: '#edf7fb',
+  mouseShade: '#d2eaf2',
+  mouseWall: '#8eafc3',
+  wheel: '#45a4b8',
+  wheelShade: '#1e657b',
+  shadow: 'rgba(42, 47, 58, 0.18)',
 };
 
 // Heights look a little shorter than widths at this viewing angle.
@@ -176,7 +176,7 @@ function createGrain(context) {
   let seed = 7;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 26; i++) {
-    grain.fillStyle = random() < 0.6 ? 'rgba(90, 60, 50, 0.11)' : 'rgba(255, 250, 240, 0.16)';
+    grain.fillStyle = random() < 0.6 ? 'rgba(42, 57, 74, 0.1)' : 'rgba(245, 251, 255, 0.16)';
     grain.fillRect(Math.floor(random() * 23), Math.floor(random() * 19), 1, 1);
   }
   return context.createPattern(tile, 'repeat');
@@ -436,7 +436,7 @@ function drawMouse(context, projection, mouse, pressure, grain, line) {
       const edge = mouseHalfWidth(y) * Math.sqrt(Math.max(0, 1 - mouseLevel(0, y) ** 2.3)) * 0.97;
       plate.push(place(surfacePoint(Math.max(0.12, edge), y, -press * pressure)));
     }
-    shape(context, plate, `rgba(120, 80, 64, ${(0.16 * pressure).toFixed(3)})`);
+    shape(context, plate, `rgba(35, 90, 113, ${(0.3 * pressure).toFixed(3)})`);
   }
 
   // Seam between the buttons and across the palm rest.

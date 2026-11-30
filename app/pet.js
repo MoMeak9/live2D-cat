@@ -11,7 +11,9 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const dragThreshold = 5;
 const doubleTapInterval = 350;
-const blinkLength = 0.23;
+const blinkLength = 0.2;
+// Center of the face inside the transparent portrait, shared by gaze and pats.
+const face = { x: 0.48, y: 0.425 };
 const look = { x: 0, y: 0 };
 const targetLook = { x: 0, y: 0 };
 const gaze = { x: 0, y: 0 };
@@ -41,11 +43,11 @@ const desk = createDeskScene({
     if (automatic) return;
     clearTimeout(feedbackTimer);
     feedback.replaceChildren();
-    status.textContent = kind === 'typing' ? '暹暹开始敲键盘了' : '暹暹伸了伸爪';
+    status.textContent = kind === 'typing' ? '小黄开始敲键盘了' : '小黄伸了伸爪';
   },
   onEnd(kind, automatic, finished) {
     deferIdleStretch();
-    if (finished && !automatic) status.textContent = kind === 'typing' ? '暹暹敲完键盘了' : '暹暹伸完爪了';
+    if (finished && !automatic) status.textContent = kind === 'typing' ? '小黄敲完键盘了' : '小黄伸完爪了';
   },
 });
 
@@ -73,24 +75,24 @@ function toggleSleep() {
   if (asleep) {
     desk.cancel();
     desk.releaseMouse();
-    showFeedback('sleep', ['Z', 'z'], '暹暹睡着了');
+    showFeedback('sleep', ['Z', 'z'], '小黄睡着了');
   } else {
     lastPat = performance.now() / 1000;
     deferIdleStretch();
-    showFeedback('pet', ['♥'], '暹暹醒啦');
+    showFeedback('pet', ['♥'], '小黄醒啦');
   }
 }
 
 function pat(side = 0) {
   if (asleep) {
-    showFeedback('sleep', ['Z', 'z'], '暹暹在打盹');
+    showFeedback('sleep', ['Z', 'z'], '小黄在打盹');
     return;
   }
 
   lastPat = performance.now() / 1000;
   patSide = side;
   nextIdleStretch = Math.max(nextIdleStretch, performance.now() + 5000);
-  showFeedback('pet', ['♥', '♥', '♥'], '暹暹蹭了蹭你');
+  showFeedback('pet', ['♥', '♥', '♥'], '小黄歪了歪头');
 }
 
 function tap(side) {
@@ -134,7 +136,7 @@ function isOverCat(x, y) {
   const scale = Math.min(bounds.width / mask.width, bounds.height / mask.height);
   const sampleX = Math.floor((x - bounds.left - (bounds.width - mask.width * scale) / 2) / scale);
   const sampleY = Math.floor((y - bounds.top - (bounds.height - mask.height * scale) / 2) / scale);
-  // A small margin keeps animated edges and thin whiskers easy to reach.
+  // A small margin keeps the animated outline easy to reach.
   const margin = 2;
   for (let row = Math.max(0, sampleY - margin); row <= Math.min(mask.height - 1, sampleY + margin); row++) {
     for (let col = Math.max(0, sampleX - margin); col <= Math.min(mask.width - 1, sampleX + margin); col++) {
@@ -152,8 +154,8 @@ function setInteractive(enabled) {
 
 function followCursor(x, y) {
   const { left, top, width, height } = catBounds ?? pet.getBoundingClientRect();
-  const relativeX = (x - desk.seat.x - left - width * 0.393) / (width * 0.34);
-  const relativeY = (y - desk.seat.y - top - height * 0.302) / (height * 0.27);
+  const relativeX = (x - desk.seat.x - left - width * face.x) / (width * 0.34);
+  const relativeY = (y - desk.seat.y - top - height * face.y) / (height * 0.27);
   targetLook.x = Math.atan(relativeX) * 2 / Math.PI;
   targetLook.y = Math.atan(relativeY) * 2 / Math.PI;
 }
@@ -189,7 +191,7 @@ function endGesture(event) {
       nextIdleStretch = Math.max(nextIdleStretch, performance.now() + 5000);
     } else {
       const bounds = catBounds ?? pet.getBoundingClientRect();
-      tap(Math.max(-1, Math.min(1, (event.clientX - desk.seat.x - bounds.left - bounds.width * 0.39) / (bounds.width * 0.23))));
+      tap(Math.max(-1, Math.min(1, (event.clientX - desk.seat.x - bounds.left - bounds.width * face.x) / (bounds.width * 0.23))));
     }
     setInteractive(isOverCat(event.clientX, event.clientY));
   }
@@ -301,8 +303,9 @@ async function startModel() {
     let running = true;
     let lastFrame = start - 34;
     let nextBlink = 2.3;
-    let tailFlickAt = 5 + Math.random() * 8;
-    let tailFlickSide = 1;
+    let tailTime = 0;
+    let tailFlickAt = 4.5 + Math.random() * 3;
+    let tail = 0;
     let bodyLean = 0;
     let bodyShift = 0;
 
@@ -325,18 +328,18 @@ async function startModel() {
       const time = Math.max(0, (timestamp - start) / 1000);
       const tracking = 1 - Math.exp(-elapsed * 7.2);
       const eyeTracking = 1 - Math.exp(-elapsed * 17);
-      const contact = Math.max(0, Math.min(1, patAge / 0.12));
-      const react = contact * contact * (3 - 2 * contact) * Math.exp(-Math.max(0, patAge - 0.18) * 4.7);
-      const settle = patAge > 0.18 && patAge < 1.2
-        ? Math.sin((patAge - 0.18) * 8) * Math.exp(-(patAge - 0.18) * 4) : 0;
+      const contact = Math.max(0, Math.min(1, patAge / 0.08));
+      const react = contact * contact * (3 - 2 * contact) * Math.exp(-Math.max(0, patAge - 0.14) * 5.4);
+      const settle = patAge > 0.14 && patAge < 1
+        ? Math.sin((patAge - 0.14) * 10) * Math.exp(-(patAge - 0.14) * 5) : 0;
       const motion = reducedMotion.matches ? 0.67 : 1;
       const cursorLean = asleep || reducedMotion.matches ? 0 : 1;
       const attention = pose.focus * motion;
       const awakeIdle = !activity && !asleep && !reducedMotion.matches;
       const idleShift = awakeIdle ? look.x * 0.16 + Math.sin(time * 0.33) * 0.055 : 0;
       const settling = 1 - Math.exp(-elapsed * 18);
-      bodyShift += ((pose.bodyShift + idleShift) * motion - bodyShift) * settling;
-      bodyLean += ((pose.bodyLean + react * 0.34 - settle * 0.17) * motion - bodyLean) * settling;
+      bodyShift += ((pose.bodyShift + idleShift - patSide * react * 0.27) * motion - bodyShift) * settling;
+      bodyLean += ((pose.bodyLean + react * 0.53 - settle * 0.22) * motion - bodyLean) * settling;
 
       if (!activity && !asleep && !gesture && !reducedMotion.matches && timestamp >= nextIdleStretch) {
         desk.start('stretch', true);
@@ -346,8 +349,9 @@ async function startModel() {
       const blinkProgress = Math.max(0, (time - nextBlink) / blinkLength);
       const blink = blinkProgress < 1 ? Math.sin(blinkProgress * Math.PI) : 0;
 
-      const headX = targetLook.x * 0.68 * cursorLean * (1 - attention) + (pose.focusX + patSide * react * 0.32) * motion;
-      const headY = targetLook.y * 0.6 * cursorLean * (1 - attention) + (pose.headNod + react * 0.52 - settle * 0.18) * motion;
+      const headX = targetLook.x * 0.68 * cursorLean * (1 - attention) + (pose.focusX - patSide * react * 0.42) * motion;
+      const headY = targetLook.y * 0.6 * cursorLean * (1 - attention)
+        + (pose.headNod + react * 0.68 - settle * 0.26 + eyeClosure * 0.58) * motion;
       const eyeX = targetLook.x * (1 - attention) + pose.focusX * attention;
       const eyeY = targetLook.y * (1 - attention) + 0.83 * attention;
       look.x += (headX - look.x) * tracking;
@@ -356,32 +360,32 @@ async function startModel() {
       gaze.y += ((asleep ? 0 : eyeY) - gaze.y) * eyeTracking;
       eyeClosure += (Number(asleep) - eyeClosure) * tracking;
 
-      if (time > tailFlickAt + 1.15) {
-        tailFlickAt = time + 8 + Math.random() * 16;
-        tailFlickSide = Math.random() < 0.5 ? -1 : 1;
+      if (awakeIdle) tailTime += elapsed;
+      const flickLength = 0.94;
+      if (tailTime >= tailFlickAt + flickLength || (!awakeIdle && tailTime >= tailFlickAt)) {
+        tailFlickAt = tailTime + 9 + Math.random() * 9;
       }
-      const flickProgress = (time - tailFlickAt) / 1.15;
-      const flick = flickProgress > 0 && flickProgress < 1
-        ? tailFlickSide * Math.sin(flickProgress * Math.PI * 1.62) * (1 - flickProgress) * 0.68
+      const phase = (tailTime - tailFlickAt) / flickLength;
+      // Two outward flicks in one smooth envelope, with a lighter second beat.
+      const flick = phase > 0 && phase < 1
+        ? Math.sin(Math.PI * phase) * (0.48 + 0.35 * Math.cos(4 * Math.PI * (phase - 0.26))) * (1 - 0.22 * phase)
         : 0;
-      const restingTail = Math.sin(time * 0.43) * 0.055 + Math.sin(time * 0.89 + 1.2) * 0.024;
-      const tail = (restingTail + flick + Math.sin(time * 7) * react * 0.27) * (activity ? 0.32 : 1);
+      const sway = (1 + Math.sin(tailTime * 1.32)) * 0.13 + Math.sin(tailTime * 0.54) * 0.025;
+      const tailTarget = awakeIdle ? sway + flick + Math.sin(time * 7) * react * 0.14 : 0;
+      tail += (tailTarget - tail) * (1 - Math.exp(-elapsed * 13));
 
       try {
         model.draw({
-          time,
           breath: reducedMotion.matches ? 0.5 : (Math.sin(time * (asleep ? 1 : 1.37)) + 1) / 2,
           headX: look.x,
           headY: look.y,
           eyeX: gaze.x,
           eyeY: gaze.y,
-          tilt: reducedMotion.matches ? 0 : look.x * 0.36 + bodyShift * 0.31 + patSide * react * 0.36,
-          blink: Math.max(blink, eyeClosure, react * 0.75, pose.squint * motion),
-          tail: reducedMotion.matches || asleep ? 0 : tail,
-          pet: reducedMotion.matches ? 0 : react,
+          tilt: reducedMotion.matches ? 0 : look.x * 0.32 + bodyShift * 0.3 - patSide * (react * 0.8 - settle * 0.22),
+          blink: Math.max(blink, eyeClosure, react * 0.87, pose.squint * motion),
+          tail,
           bodyLean,
           bodyShift,
-          asleep,
         });
         if (!pet.hasAttribute('data-live')) pet.dataset.live = '';
         requestAnimationFrame(frame);

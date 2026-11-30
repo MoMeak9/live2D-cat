@@ -2,17 +2,17 @@
 
 | 原画 | 成品 |
 | --- | --- |
-| `siamese-cel.png` | `app/assets/siamese.png` |
+| `yellow-cat-cel.png` | `app/assets/yellow-cat.png`、`app/assets/yellow-cat-base.png`、`app/assets/yellow-cat-gaze.png`、`app/assets/AppIcon.icns`、`app/assets/AppIcon.ico` |
 
-原画由内置 ImageGen 以原有暹罗猫和项目参考图为输入绘制。运行 `python3 rig/prepare-desk-art.py`，使用 Pillow 生成运行时贴图。
+原画由内置 ImageGen 根据用户提供的两张黄猫参考图绘制。运行 `python3 rig/prepare-desk-art.py`，使用 Pillow 生成静态贴图、动画底图、眼睛遮罩和平台图标。
 
-键盘、鼠标垫和鼠标现在由 `app/desk-props.js` 按桌面透视程序绘制，配色取自下面两张道具原画；`desk-props.png` 和 `mouse-perspective.png` 只作为造型和配色参考保留。前爪由 `app/desk-paws.js` 用同一个手套模板绘制。
+键盘、鼠标垫和鼠标由 `app/desk-props.js` 按桌面透视绘制，配色来自新的黄猫场景。`desk-props.png` 和 `mouse-perspective.png` 保留作道具造型参考。前爪由 `app/desk-paws.js` 使用同一套三趾轮廓绘制。
 
 ## 图像提示词
 
-### 暹罗猫
+### 小黄
 
-Restyle IMAGE 1, the original seal-point Siamese kitten, as a NEW hand-drawn cel animation sprite using only the drawing treatment of IMAGE 2: dark warm brown hand-inked contour strokes with mild irregularity, low-contrast muted dusty warm colors, broad flat fills, one or two discrete areas of cel shadows, very light dither and paperlike grain inside the colored shapes. Do not reproduce Image 2's human character or any its exact assets. The chibi subject is a real-looking four-legged cat kitten species with Siamese cream/beige fur, mocha pointed ears and muzzle, dark tail and mitts, blue open eyes with separate clearly discernible darker BLUE pupils and one small catchlight, a tiny dot nose and a small gently content cat mouth, warmth and sweet reserved expression. Entire isolated cat sitting upright, head facing front, large round forehead and pointed ears, eye centers matching Image 1, both pupils centered. Preserve Image 1's image registration, particularly the same eye centers relative to canvas, head scale and center, ear positions, chest location and right-side raised tail. Keep the neutral stance. Full body in a portrait 4:5 frame, no crop of cat, same composition as Image 1, preserve existing whitespace. Plain transparent background (true alpha), no text, blue background, furnishings, mouse, outline exterior halo, blush stickers or other subjects. 2D animation cel drawing, compact charming character with simple clean graphic shapes. Avoid photorealistic fur, visual clutter, and shiny 3D gradients.
+Redraw the yellow cat from the two reference images as an isolated cel for a desktop pet. Keep the rich yellow fur, nearly black hand-inked edges, angular ears, large drooping black and white eyes and small W-shaped mouth. Draw it front-facing with a compact seated body and a raised tail on the right. Leave the forelimbs for the desk animation. Use a 4:5 portrait with a transparent background.
 
 ### 桌面道具
 

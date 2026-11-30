@@ -266,8 +266,8 @@ export function createInputTyping(random = Math.random) {
 }
 
 function stretchPaw(time) {
-  const lift = envelope(time, 45, 305, 945, 1250);
-  const extend = envelope(time, 280, 515, 745, 1030);
+  const lift = envelope(time, 45, 290, 750, 1210);
+  const extend = envelope(time, 210, 370, 675, 945);
   return lift ? { travel: 0, lift, extend } : restPaw;
 }
 
@@ -275,13 +275,13 @@ export function stretchPose(time, side) {
   const pair = side === 'pair';
   const left = side === 'right' ? restPaw : stretchPaw(time);
   const right = side === 'left' ? restPaw : stretchPaw(time - (pair ? 115 : 0));
-  const effort = envelope(time, 85, 370, pair ? 890 : 790, pair ? 1370 : 1230);
+  const effort = envelope(time, 70, 310, pair ? 845 : 745, pair ? 1320 : 1170);
   return {
     left,
     right,
     focus: effort * 0.13,
     focusX: ((right.extend ?? 0) - (left.extend ?? 0)) * 0.11,
-    headNod: effort * 0.11,
+    headNod: -effort * 0.18,
     bodyLean: effort * (pair ? 0.43 : 0.29),
     bodyShift: effort * (pair ? 0 : side === 'left' ? -0.45 : 0.45),
     squint: effort * (pair ? 0.29 : 0.23),

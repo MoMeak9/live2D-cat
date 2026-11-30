@@ -1,4 +1,5 @@
-const modelUrl = new URL('./assets/model/Siamese.model3.json', import.meta.url)
+const modelUrl = new URL('./assets/model/YellowCat.model3.json', import.meta.url)
+const gazeUrl = new URL('./assets/yellow-cat-gaze.png', import.meta.url)
 const coreUrl = new URL('./vendor/live2dcubismcore.min.js', import.meta.url)
 const vertexSource = `
   attribute vec2 a_position;
@@ -15,9 +16,33 @@ const fragmentSource = `
   precision mediump float;
   varying vec2 v_uv;
   uniform sampler2D u_texture;
+  uniform sampler2D u_eyeMap;
+  uniform vec2 u_eyeShift;
+  uniform float u_blink;
   uniform float u_opacity;
   void main() {
-    gl_FragColor = texture2D(u_texture, v_uv) * u_opacity;
+    vec4 cel = texture2D(u_texture, v_uv);
+    bool leftEye = v_uv.x < 0.495;
+    float along = (v_uv.x - (leftEye ? 0.317 : 0.668)) / (leftEye ? 0.153 : 0.148);
+    float t = clamp(along, -1.0, 1.0);
+    float crease = (leftEye ? 0.393 : 0.369) + 0.022 * (1.0 - t * t)
+      - (leftEye ? 0.004 : 0.016) * t;
+    float distanceToLid = abs(v_uv.y - crease);
+    float squeeze = max(0.08, 1.0 - u_blink);
+    vec2 eyeUv = vec2(v_uv.x, crease + (v_uv.y - crease) / squeeze);
+    vec3 eyeShape = texture2D(u_eyeMap, eyeUv).rgb;
+    float pupil = texture2D(u_eyeMap, eyeUv - u_eyeShift).g;
+    float closed = smoothstep(0.78, 0.96, u_blink);
+    float lidWidth = mix(0.0019, 0.0049, 1.0 - pow(abs(t), 3.0));
+    float lid = (1.0 - smoothstep(lidWidth - 0.0016, lidWidth + 0.0016, distanceToLid))
+      * (1.0 - smoothstep(0.95, 1.0, abs(along)));
+    float rim = mix(eyeShape.b, lid, closed);
+    float sclera = eyeShape.r * (1.0 - closed);
+    vec3 white = vec3(0.989, 0.985, 0.977);
+    vec3 ink = vec3(0.035, 0.024, 0.024);
+    vec3 eye = mix(white, ink, pupil);
+    vec3 rimmed = mix(cel.rgb, ink * cel.a, rim);
+    gl_FragColor = vec4(mix(rimmed, eye * cel.a, sclera), cel.a) * u_opacity;
   }
 `
 
@@ -87,6 +112,10 @@ function prepareProgram(gl) {
     uv: gl.getAttribLocation(program, 'a_uv'),
     scale: gl.getUniformLocation(program, 'u_scale'),
     offset: gl.getUniformLocation(program, 'u_offset'),
+    texture: gl.getUniformLocation(program, 'u_texture'),
+    eyeMap: gl.getUniformLocation(program, 'u_eyeMap'),
+    eyeShift: gl.getUniformLocation(program, 'u_eyeShift'),
+    blink: gl.getUniformLocation(program, 'u_blink'),
     opacity: gl.getUniformLocation(program, 'u_opacity'),
   }
 }
@@ -130,25 +159,31 @@ export async function createCatModel(canvas) {
   const corePromise = loadCore()
   const manifestPromise = getAsset(modelUrl).then((response) => response.json())
   const [core, { FileReferences: files }] = await Promise.all([corePromise, manifestPromise])
-  const [bytes, images] = await Promise.all([
+  const [bytes, images, gazeMap] = await Promise.all([
     getAsset(new URL(files.Moc, modelUrl)).then((response) => response.arrayBuffer()),
     Promise.all(files.Textures.map((file) => loadImage(new URL(file, modelUrl)))),
+    loadImage(gazeUrl),
   ])
 
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false })
   if (!gl) throw new Error('WebGL is unavailable')
   const moc = core.Moc.fromArrayBuffer(bytes)
-  if (!moc) throw new Error('Could not read the Siamese Cubism model')
+  if (!moc) throw new Error('Could not read the cat Cubism model')
   const model = core.Model.fromMoc(moc)
   if (!model) {
     moc._release()
-    throw new Error('Could not initialize the Siamese Cubism model')
+    throw new Error('Could not initialize the cat Cubism model')
   }
 
   try {
     const { drawables, canvasinfo, parameters } = model
     const locations = prepareProgram(gl)
     const textures = images.map((image) => createTexture(gl, image))
+    gl.activeTexture(gl.TEXTURE1)
+    createTexture(gl, gazeMap)
+    gl.uniform1i(locations.eyeMap, 1)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.uniform1i(locations.texture, 0)
     const meshes = drawables.vertexPositions.map((vertices, index) => ({
       position: createBuffer(gl, gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW),
       uv: createBuffer(gl, gl.ARRAY_BUFFER, drawables.vertexUvs[index], gl.STATIC_DRAW),
@@ -163,9 +198,6 @@ export async function createCatModel(canvas) {
     const leanBody = bindParameter(parameters, 'ParamBodyLean')
     const shiftBody = bindParameter(parameters, 'ParamBodyShift')
     const breathe = bindParameter(parameters, 'ParamBreath')
-    const closeEyes = bindParameter(parameters, 'ParamEyeBlink')
-    const lookX = bindParameter(parameters, 'ParamEyeBallX')
-    const lookY = bindParameter(parameters, 'ParamEyeBallY')
     const moveTail = bindParameter(parameters, 'ParamTail')
 
     gl.disable(gl.DEPTH_TEST)
@@ -182,9 +214,6 @@ export async function createCatModel(canvas) {
         leanBody(bodyLean)
         shiftBody(bodyShift)
         breathe(breath)
-        closeEyes(blink)
-        lookX(eyeX)
-        lookY(eyeY)
         moveTail(tail)
         model.update()
 
@@ -197,6 +226,11 @@ export async function createCatModel(canvas) {
         gl.uniform2f(locations.offset,
           2 * fit * (CanvasOriginX - CanvasWidth / 2) / width,
           2 * fit * (CanvasHeight / 2 - CanvasOriginY) / height)
+        const diagonal = Math.max(1, Math.hypot(eyeX, eyeY))
+        gl.uniform2f(locations.eyeShift,
+          46 * eyeX / (CanvasWidth * diagonal),
+          (eyeY < 0 ? 22 : 28) * eyeY / (CanvasHeight * diagonal))
+        gl.uniform1f(locations.blink, blink)
 
         const orders = model.getRenderOrders()
         meshes.sort((a, b) => orders[a.index] - orders[b.index])

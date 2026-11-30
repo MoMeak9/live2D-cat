@@ -40,7 +40,13 @@ function settingsPath() {
 
 function readSettings() {
   try {
-    const data = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+    const file = settingsPath();
+    const appData = app.getPath('appData');
+    // Electron puts the default profile under the app's display name.
+    const source = path.dirname(file) === path.join(appData, app.getName()) && !fs.existsSync(file)
+      ? path.join(appData, '暹暹', 'pet-settings.json')
+      : file;
+    const data = JSON.parse(fs.readFileSync(source, 'utf8'));
     return {
       alwaysOnTop: data.alwaysOnTop !== false,
       followInput: data.followInput === true,
@@ -186,7 +192,7 @@ function startInputSampler() {
     settings.followInput = false;
     saveSettings();
     refreshTrayMenu();
-    tray.setToolTip('暹暹 · 键鼠联动暂时不可用，可在菜单中重新开启');
+    tray.setToolTip(`${app.getName()} · 键鼠联动暂时不可用，可在菜单中重新开启`);
     console.warn('The input activity sampler stopped unexpectedly.');
   };
   child.once('error', failed);
@@ -216,8 +222,8 @@ function requestPetAction(channel) {
 function buildPetMenu(visible = petWindow.isVisible()) {
   return Menu.buildFromTemplate([
     { label: visible ? '隐藏猫咪' : '显示猫咪', click: visible ? hidePet : showPet },
-    { label: '让暹暹敲键盘', click: () => requestPetAction('pet:typing-requested') },
-    { label: '让暹暹伸伸爪', click: () => requestPetAction('pet:stretch-requested') },
+    { label: `让${app.getName()}敲键盘`, click: () => requestPetAction('pet:typing-requested') },
+    { label: `让${app.getName()}伸伸爪`, click: () => requestPetAction('pet:stretch-requested') },
     {
       label: '跟随键盘敲击和鼠标点击',
       type: 'checkbox',

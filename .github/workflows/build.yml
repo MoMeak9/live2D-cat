@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.check.outputs.version }}
+      product: ${{ steps.check.outputs.product }}
       tag: ${{ steps.check.outputs.tag }}
       release: ${{ steps.check.outputs.release }}
     steps:
@@ -43,6 +44,7 @@ jobs:
         name: Decide whether to release
         run: |
           version=$(node -p "require('./package.json').version")
+          product=$(node -p "require('./package.json').productName")
           tag="v$version"
           release=false
           if [ "$GITHUB_REF_TYPE" = tag ]; then
@@ -58,6 +60,7 @@ jobs:
           echo "Version $version, release: $release"
           {
             echo "version=$version"
+            echo "product=$product"
             echo "tag=$tag"
             echo "release=$release"
           } >> "$GITHUB_OUTPUT"
@@ -145,8 +148,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          PRODUCT: ${{ needs.version.outputs.product }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           # Creates the tag at this commit unless a pushed tag already exists.
           gh release create "$TAG" dist/* --target "$GITHUB_SHA" \
-            --title "暹暹 $TAG" --generate-notes
+            --title "$PRODUCT $TAG" --generate-notes

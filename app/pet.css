@@ -16,13 +16,9 @@ body {
 /* The scene is laid out on a square stage. The window is shorter and shows
    its lower part; the empty space above the cat's head is cut off. */
 .desktop-pet {
-  --ink: #47342e;
-  /* The cat is drawn a little smaller than its artwork so the keyboard and
-     mouse look larger beside it. desk-scene.js reads this as well. */
-  --cat-scale: 0.86;
-  /* Lifts the cat above its seat so more of the chest shows over the desk
-     and the arms reach the keyboard at a natural length. */
-  --cat-raise: 4.1%;
+  --ink: #292329;
+  /* desk-scene.js uses this scale for the paws too. */
+  --cat-scale: 0.78;
   --portrait-width: calc(76.47vw * var(--cat-scale));
   /* Back edge of the desk (top of its ink line) and the corners of the
      tabletop. The desk slants only slightly toward the right. */
@@ -56,12 +52,11 @@ body {
   );
 }
 
-/* Scaled about the middle of the chest, where it meets the desk edge. */
 .pet {
   appearance: none;
   position: absolute;
-  left: calc(50.59% - var(--portrait-width) * 0.393);
-  top: calc(73.53% - var(--cat-raise) - var(--portrait-width) * 0.6846);
+  left: calc(50% - var(--portrait-width) * 0.48);
+  top: 18.25%;
   width: var(--portrait-width);
   aspect-ratio: 4 / 5;
   padding: 0;
@@ -153,9 +148,9 @@ body {
 
 .desk-surface::after {
   background:
-    radial-gradient(circle, #79594b22 0 0.4px, transparent 0.65px) 1px 2px / 7px 9px,
-    radial-gradient(circle, #79594b13 0 0.4px, transparent 0.7px) 3px 4px / 11px 13px,
-    #f8efe4;
+    radial-gradient(circle, #84603321 0 0.4px, transparent 0.65px) 1px 2px / 7px 9px,
+    radial-gradient(circle, #84603312 0 0.4px, transparent 0.7px) 3px 4px / 11px 13px,
+    #ecd8b1;
   clip-path: polygon(
     var(--top-left-x) var(--top-left-y), var(--top-right-x) var(--top-right-y),
     var(--front-right-x) var(--front-right-y), var(--front-left-x) var(--front-left-y)
@@ -176,8 +171,8 @@ body {
 
 .feedback {
   position: absolute;
-  top: calc(73.53% - var(--cat-raise) - var(--portrait-width) * 0.6116);
-  left: calc(50% + var(--portrait-width) * 0.32);
+  top: 29%;
+  left: calc(50% + var(--portrait-width) * 0.4);
   width: 24px;
   height: 39%;
   pointer-events: none;

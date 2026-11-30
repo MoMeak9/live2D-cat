@@ -16,12 +16,9 @@ const ANGLE_X: u32 = 0;
 const ANGLE_Y: u32 = 1;
 const ANGLE_Z: u32 = 2;
 const BREATH: u32 = 3;
-const BLINK: u32 = 4;
-const TAIL: u32 = 5;
-const EYE_X: u32 = 6;
-const EYE_Y: u32 = 7;
-const BODY_LEAN: u32 = 8;
-const BODY_SHIFT: u32 = 9;
+const TAIL: u32 = 4;
+const BODY_LEAN: u32 = 5;
+const BODY_SHIFT: u32 = 6;
 
 fn parameter(id: &str, keys: &[f32]) -> Parameter {
     Parameter {
@@ -116,23 +113,29 @@ fn body_pose(x: f32, y: f32, keys: &[f32]) -> (f32, f32) {
     let tail = keys[1];
     let lean = keys[2];
     let shift = keys[3];
-    let chest = smoothstep(490.0, 720.0, y) * (1.0 - smoothstep(900.0, 1100.0, y));
-    let torso = 1.0 - smoothstep(600.0, 805.0, x);
-    let head = 1.0 - smoothstep(465.0, 685.0, y);
-    let shoulders = smoothstep(490.0, 710.0, y) * (1.0 - smoothstep(845.0, 1120.0, y));
-    let head_lean = head * smoothstep(0.0, 112.0, y);
-    // Weight transfer pivots above the hips. The tail and planted feet keep
-    // their own positions while the shoulders carry the head sideways.
-    let seated_pivot = (1.0 - smoothstep(720.0, 1100.0, y)) * torso;
-    let tail_height = 1.0 - smoothstep(565.0, 1120.0, y);
-    let tail_tip = smoothstep(687.0, 828.0, x) * tail_height;
+    let chest = smoothstep(650.0, 827.0, y) * (1.0 - smoothstep(880.0, 1140.0, y));
+    // Between the torso and the raised tail, the transparent gap slopes left
+    // toward the attachment. The face and chest stay outside the swing.
+    let gap = 694.0 - (y - 735.0).max(0.0) * 0.17;
+    let tail_side = smoothstep(gap - 20.0, gap + 20.0, x)
+        * smoothstep(708.0, 747.0, y)
+        * (1.0 - smoothstep(900.0, 1030.0, y));
+    let torso = 1.0 - smoothstep(650.0, 750.0, x) * smoothstep(690.0, 763.0, y);
+    let head = 1.0 - smoothstep(650.0, 825.0, y);
+    let seated_pivot = (1.0 - smoothstep(765.0, 1100.0, y)) * torso;
+    let tail_tip = tail_side * (1.0 - smoothstep(810.0, 972.0, y));
+    // Turn about the base. The inward swing is shallower than the outward one.
+    let (sin, cos) = (tail * (23.0 + 16.0 * tail)).to_radians().sin_cos();
+    let tail_x = x.min(840.0) - 690.0;
+    let tail_y = y - 930.0;
     (
-        x + (breath * 0.055 * chest + lean * 0.047 * shoulders) * (x - 405.0) * torso
-            + tail * 51.0 * tail_tip + shift * 29.0 * seated_pivot,
-        y - breath * (17.0 * chest + 4.0 * head) * torso
-            + tail * 14.0 * tail_tip
-            + lean * (20.0 * shoulders + 11.0 * head_lean) * torso
-            + shift * 0.032 * (x - 405.0) * seated_pivot,
+        x + (breath * 0.052 + lean * 0.042) * chest * (x - 490.0) * torso
+            + tail_tip * (tail_x * (cos - 1.0) - tail_y * sin)
+            + shift * 27.0 * seated_pivot,
+        y - breath * (15.0 * chest + 6.0 * head) * torso
+            + 0.55 * tail_tip * (tail_y * (cos - 1.0) + tail_x * sin)
+            + lean * (21.0 * chest + 10.0 * head) * torso
+            + shift * 0.035 * (x - 490.0) * seated_pivot,
     )
 }
 
@@ -140,12 +143,12 @@ fn head_pose(x: f32, y: f32, keys: &[f32]) -> (f32, f32) {
     let pan = keys[0];
     let pitch = keys[1];
     let roll = keys[2];
-    let weight = (1.0 - smoothstep(515.0, 731.0, y)) * (1.0 - smoothstep(655.0, 830.0, x));
-    let (sin, cos) = (roll * 6.0_f32.to_radians()).sin_cos();
-    let dx = x - 405.0;
-    let dy = y - 475.0;
+    let weight = 1.0 - smoothstep(655.0, 805.0, y);
+    let (sin, cos) = (roll * 10.0_f32.to_radians()).sin_cos();
+    let dx = x - 490.0;
+    let dy = y - 624.0;
     let stretch = pan * dx * 0.055;
-    let rise = pitch * 17.0 + dy * (cos - 1.0) + dx * sin;
+    let rise = pitch * 34.0 + dy * (cos - 1.0) + dx * sin;
     // Keep the ear tips inside the transparent margin at maximum upward tilt.
     let vertical = if rise < 0.0 {
         rise * (y / 60.0).min(1.0)
@@ -158,111 +161,18 @@ fn head_pose(x: f32, y: f32, keys: &[f32]) -> (f32, f32) {
     )
 }
 
-struct Eye {
-    center: (f32, f32),
-    radius: (f32, f32),
-    crease_tilt: f32,
-}
-
-const EYES: [Eye; 2] = [
-    Eye {
-        center: (302.0, 384.5),
-        radius: (45.0, 41.5),
-        crease_tilt: 0.10,
-    },
-    Eye {
-        center: (504.0, 387.5),
-        radius: (44.0, 40.5),
-        crease_tilt: -0.10,
-    },
-];
-
-fn blink_displacement(x: f32, y: f32, eye: &Eye) -> f32 {
-    let (cx, cy) = eye.center;
-    let (rx, ry) = eye.radius;
-    let dx = x - cx;
-    let corner = if dx * eye.crease_tilt < 0.0 {
-        64.0
-    } else {
-        51.0
-    };
-    let horizontal = 1.0 - smoothstep(corner, corner + 17.0, dx.abs());
-    let crease = cy + 7.0 + dx * eye.crease_tilt + 11.0 * (dx / 66.0).powi(2);
-    let offset = y - crease;
-    let distance = offset.abs();
-
-    // Fold the colored iris into the upper ink stroke, preserving a readable
-    // curved lid line. Leave more thickness in the ink than in the iris.
-    let iris_radius = ry * (1.0 - (dx / (rx + 4.0)).powi(2)).max(0.0).sqrt();
-    let iris_edge = cy + iris_radius.copysign(offset);
-    let iris_extent = (iris_edge - crease).abs().max(27.0) + 2.0;
-    let ink_extent = iris_extent + 11.0;
-    let displacement = if distance <= iris_extent {
-        distance * 0.992
-    } else if distance <= ink_extent {
-        iris_extent * 0.992 + (distance - iris_extent) * 0.66
-    } else {
-        let full_displacement = iris_extent * 0.992 + 11.0 * 0.66;
-        let fade = if offset < 0.0 { 28.0 } else { 13.0 };
-        full_displacement * (1.0 - smoothstep(ink_extent, ink_extent + fade, distance))
-    };
-    -horizontal * displacement.copysign(offset)
-}
-
-fn iris_weight(x: f32, y: f32, eye: &Eye) -> f32 {
-    let dx = (x - eye.center.0) / eye.radius.0;
-    let dy = (y - eye.center.1) / eye.radius.1;
-    1.0 - smoothstep(0.13, 1.08, dx.hypot(dy))
-}
-
-fn eyes_pose(x: f32, y: f32, keys: &[f32]) -> (f32, f32) {
-    let iris: f32 = EYES.iter().map(|eye| iris_weight(x, y, eye)).sum();
-    let blink = keys[2];
-    // A diagonal keyform moves one pupil-translation distance along the two
-    // axes, keeping the compressed edge under the fixed eyelid fold-free.
-    let gaze_length = keys[0].hypot(keys[1]).max(1.0);
-    let look = iris * (1.0 - blink) / gaze_length;
-    let close: f32 = EYES.iter().map(|eye| blink_displacement(x, y, eye)).sum();
-    (
-        x + keys[0] * 21.5 * look,
-        y + keys[1] * 14.5 * look + blink * close,
-    )
-}
-
-fn mesh_axis(size: u32, detailed: &[(std::ops::Range<u32>, usize)]) -> Vec<f32> {
-    let mut pixels: Vec<_> = (0..size).step_by(52).collect();
-    for (range, step) in detailed {
-        pixels.extend(range.clone().step_by(*step));
-    }
-    pixels.push(size);
-    pixels.sort_unstable();
-    pixels.dedup();
-    pixels.into_iter().map(|point| point as f32).collect()
+fn mesh_axis(size: u32) -> Vec<f32> {
+    (0..size).step_by(45).chain([size]).map(|point| point as f32).collect()
 }
 
 fn cat_mesh() -> ArtMesh {
-    let columns = mesh_axis(WIDTH as u32, &[(220..575, 5)]);
-    let rows = mesh_axis(HEIGHT as u32, &[(284..485, 5), (740..1280, 35)]);
+    let columns = mesh_axis(WIDTH as u32);
+    let rows = mesh_axis(HEIGHT as u32);
     let count = columns.len() * rows.len();
-    let axes = [(EYE_X, TURN), (EYE_Y, TURN), (BLINK, AMOUNT)];
-    let binding = binding(&axes);
-    let keyforms = binding.keyform_count();
-    let points = rows
-        .iter()
-        .flat_map(|&y| columns.iter().map(move |&x| (x, y)));
-    let uvs = points
-        .clone()
-        .flat_map(|(x, y)| [x / WIDTH, y / HEIGHT])
-        .collect();
-    let mut positions = Vec::with_capacity(count * 2 * keyforms);
+    let uvs: Vec<f32> = rows.iter().flat_map(|&y| {
+        columns.iter().flat_map(move |&x| [x / WIDTH, y / HEIGHT])
+    }).collect();
     let mut indices = Vec::new();
-    for keyform in 0..keyforms {
-        let keys = key_values(&axes, keyform);
-        positions.extend(points.clone().flat_map(|(x, y)| {
-            let (x, y) = eyes_pose(x, y, &keys);
-            [x / WIDTH, y / HEIGHT]
-        }));
-    }
     for row in 0..rows.len() - 1 {
         for col in 0..columns.len() - 1 {
             let top = (row * columns.len() + col) as u16;
@@ -271,7 +181,7 @@ fn cat_mesh() -> ArtMesh {
         }
     }
     ArtMesh {
-        id: "ArtMeshSiamese".into(),
+        id: "ArtMeshYellowCat".into(),
         parent_part: Some(ROOT_PART),
         parent_deformer: Some(1),
         visible: true,
@@ -280,13 +190,13 @@ fn cat_mesh() -> ArtMesh {
         flags: flags::DOUBLE_SIDED,
         blend: Default::default(),
         vertex_count: count as u32,
+        positions: uvs.clone(),
         uvs,
         indices,
         masks: Vec::new(),
-        binding,
-        opacities: vec![1.0; keyforms],
-        draw_orders: vec![500.0; keyforms],
-        positions,
+        binding: Binding::default(),
+        opacities: vec![1.0],
+        draw_orders: vec![500.0],
         blend_shapes: Vec::new(),
         clip_group: None,
         clip_inherit: false,
@@ -310,15 +220,12 @@ fn model() -> Model {
             parameter("ParamAngleY", TURN),
             parameter("ParamAngleZ", TURN),
             parameter("ParamBreath", AMOUNT),
-            parameter("ParamEyeBlink", AMOUNT),
             parameter("ParamTail", TURN),
-            parameter("ParamEyeBallX", TURN),
-            parameter("ParamEyeBallY", TURN),
             parameter("ParamBodyLean", TURN),
             parameter("ParamBodyShift", TURN),
         ],
         parts: vec![Part {
-            id: "PartSiamese".into(),
+            id: "PartYellowCat".into(),
             parent_part: None,
             visible: true,
             enabled: true,
@@ -367,6 +274,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         assert_eq!(actual.texture, expected.texture);
     }
     fs::create_dir_all(&output)?;
-    fs::write(output.join("Siamese.moc3"), bytes)?;
+    fs::write(output.join("YellowCat.moc3"), bytes)?;
     Ok(())
 }

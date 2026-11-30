@@ -1,8 +1,8 @@
 {
   "Version": 3,
   "FileReferences": {
-    "Moc": "Siamese.moc3",
-    "Textures": ["../siamese.png"]
+    "Moc": "YellowCat.moc3",
+    "Textures": ["../yellow-cat-base.png"]
   },
   "Groups": [],
   "HitAreas": []

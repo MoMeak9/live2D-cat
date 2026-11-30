@@ -13,12 +13,12 @@ import {
 } from './paw-motion.js';
 
 const sceneWidth = 340;
-const stretchVariants = ['left', 'right', 'pair'];
+const stretchVariants = ['right', 'left', 'pair'];
 // How far the cat slides along its seat toward the keyboard, in cat units.
 const seatReach = { x: 16, y: 3.8 };
 // The cat's shoulders, as fractions of its portrait (`#pet`). The arms hang
 // from here, so they follow the cat wherever pet.css places it.
-const shoulders = { left: 0.251, right: 0.504, y: 0.494 };
+const shoulders = { left: 0.40, right: 0.58, y: 0.635 };
 
 // The props in desk centimetres (see desk-props.js). The tabletop is treated
 // as 60 × 21 cm, which sets how strongly depth is foreshortened.

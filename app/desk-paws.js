@@ -1,40 +1,31 @@
-// Draws the cat's two forepaws as short, chubby cartoon arms.
-//
-// Each arm is a straight tube from a shoulder fixed on the cat to the wrist,
-// so it can stretch toward a key or the mouse without bending or twisting.
-// The mitt is built from one template: a plump oval with three gentle toes
-// at the front. Curling, squashing and spreading only change a few of the
-// template's measurements, so every pose in between is a clean shape.
-// Everything is computed in scene coordinates; nothing is rotated in SVG.
+// Draws two golden forepaws in scene coordinates. The same rounded three-toe
+// silhouette curls over keys and spreads when the cat raises a paw.
 
 import { pawKeys } from './paw-motion.js';
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 const sceneWidth = 340;
-// Matched to the painted cat: cream fur, seal-point mitts and its brown ink.
 const palette = {
-  ink: '#5c3428',
-  fur: '#f9dcc6',
-  furShade: '#efcbb4',
-  mitt: '#9d6b5a',
-  crease: '#5e3a2e',
-  grain: '#79594b',
+  ink: '#100d0b',
+  fur: '#fcc201',
+  furMarks: '#99680a',
   shadow: '#4e2b22',
 };
 
 // Measurements in paw units (one scene unit for the full-size cat).
 const paw = {
   length: 17, // wrist to the tips of the toes
-  width: 26,
-  wrist: 15.5,
-  shoulder: 19,
+  width: 24,
+  wrist: 13.5,
+  shoulder: 16,
   toeReach: 3.4, // toe tips in front of the pads, which land on the target
   bulge: 2.1, // how far each side of the arm bows out
-  ink: 1.3,
+  ink: 3.8,
 };
-// The arm fades into the chest over this many units below the shoulder,
-// and never lower than just above the desk edge, so the edge it covers
-// never shows through.
+const inkOffsets = [0.13, -0.33, 0.17, 0.53, -0.08, -0.39, 0.28, 0.06, -0.21, 0.42, -0.16];
+const armFurMarks = [[0.4, -1.9], [0.53, 2.1], [0.65, -2.3], [0.8, 0.9]];
+const pawFurMarks = [[0.36, -1.9], [0.62, 2.3]];
+// The arm fades into the chest within a few units of the shoulder.
 const shoulderFade = 6;
 const edgeClearance = 0.5;
 // Soft follow-through. The mitt's squash and tilt chase their targets on
@@ -68,12 +59,11 @@ function point({ x, y }) {
 }
 
 // A smooth curve through the points (Catmull–Rom as cubic Béziers).
-function smoothPath(points, closed = false) {
+function smoothPath(points) {
   const count = points.length;
-  const at = i => points[closed ? (i + count) % count : Math.max(0, Math.min(count - 1, i))];
+  const at = i => points[Math.max(0, Math.min(count - 1, i))];
   let path = `M ${point(points[0])}`;
-  const segments = closed ? count : count - 1;
-  for (let i = 0; i < segments; i++) {
+  for (let i = 0; i < count - 1; i++) {
     const p0 = at(i - 1);
     const p1 = at(i);
     const p2 = at(i + 1);
@@ -82,13 +72,46 @@ function smoothPath(points, closed = false) {
     const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
     path += ` C ${point(c1)} ${point(c2)} ${point(p2)}`;
   }
-  return closed ? `${path} Z` : path;
+  return path;
+}
+
+// Subdivide the long arm edges and follow a fixed sequence of small ink
+// offsets. The marks travel with the outline when the paw bends or turns.
+function inkContour(points, unit) {
+  const samples = [points[0]];
+  for (let i = 0; i < points.length - 1; i++) {
+    const from = points[i];
+    const to = points[i + 1];
+    const steps = i < 2 || i >= points.length - 3 ? 7 : 1;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy) || 1;
+    for (let step = 1; step <= steps; step++) {
+      const offset = inkOffsets[samples.length % inkOffsets.length] * unit / length;
+      samples.push({ x: from.x + dx * step / steps + dy * offset, y: from.y + dy * step / steps - dx * offset });
+    }
+  }
+  samples[samples.length - 1] = points.at(-1);
+  return samples;
+}
+
+function furPath(from, to, unit, marks) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const along = { x: dx * unit / length, y: dy * unit / length };
+  return marks.map(([at, across]) => {
+    const start = { x: from.x + dx * at + along.y * across, y: from.y + dy * at - along.x * across };
+    const side = Math.sign(across);
+    const bend = { x: along.x * 0.8, y: along.y * 0.8 };
+    const tip = { x: along.x * 2 + along.y * 0.55 * side, y: along.y * 2 - along.x * 0.55 * side };
+    return `M ${point(start)} q ${point(bend)} ${point(tip)}`;
+  }).join(' ');
 }
 
 // The mitt in its own coordinates: +y points from the wrist toward the toes
-// and the origin is the middle of the toe pads. Returns the outline from the
-// right side of the wrist round the toes to the left side, plus the toe
-// creases and the edge of the dark mitt marking.
+// and the origin is the middle of the toe pads. The outline goes from the
+// right side of the wrist around the toes to the left side.
 function mittShape({ curl, squash, spread }) {
   // A negative squash stretches the mitt: longer and a little narrower.
   const length = paw.length * (1 - 0.2 * curl) * (1 - 0.14 * squash);
@@ -100,49 +123,24 @@ function mittShape({ curl, squash, spread }) {
   // The mitt is a plump oval bun that flares smoothly out of the wrist.
   // Walking round it from the right side of the wrist, past the toes, to the
   // left: `turn` is 0 at the front and ±`sweep` where the oval meets the
-  // wrist. The three toes are gentle swellings of the front edge.
+  // wrist. The three toes are rounded lobes along the front edge.
   const radiusY = length * 0.52;
   const centreY = tip - radiusY;
   const sweep = Math.PI * 0.7;
-  const toes = [-0.68, 0, 0.68];
-  const swell = 0.1 * (1 - 0.4 * curl) * (1 + 0.3 * spread);
+  const separation = 0.72 + 0.13 * spread;
+  const toes = [-separation, 0, separation];
+  const swell = 0.17 + 0.13 * spread - 0.07 * curl;
   const edge = turn => {
     const bump = toes.reduce((sum, toe) => sum + Math.exp(-(((turn - toe) / 0.24) ** 2)), 0);
     const grow = 1 + swell * bump;
     return { x: half * Math.sin(turn) * grow, y: centreY + radiusY * Math.cos(turn) * grow };
   };
   const outline = [{ x: paw.wrist / 2, y: wristY }];
-  const steps = 18;
+  const steps = 24;
   for (let i = 0; i <= steps; i++) outline.push(edge(sweep - (2 * sweep * i) / steps));
   outline.push({ x: -paw.wrist / 2, y: wristY });
 
-  // Short creases run back from the dips between the toes.
-  const crease = 3 * (1 - 0.35 * curl);
-  const creases = [0.34, -0.34].map(turn => {
-    const start = edge(turn);
-    const toCentre = Math.hypot(start.x, start.y - centreY) || 1;
-    const inset = 0.6;
-    return [
-      { x: start.x - (start.x / toCentre) * inset, y: start.y - ((start.y - centreY) / toCentre) * inset },
-      { x: start.x - (start.x / toCentre) * (inset + crease), y: start.y - ((start.y - centreY) / toCentre) * (inset + crease) },
-    ];
-  });
-  // The seal-point mitt covers the front of the paw like a sock: a rounded
-  // edge across the paw, then the outline round the toes.
-  const markY = wristY + length * 0.4;
-  const front = outline.filter(p => p.y > markY);
-  const crossing = (a, b) => ({ x: a.x + (b.x - a.x) * (markY - a.y) / (b.y - a.y), y: markY });
-  const firstFront = outline.indexOf(front[0]);
-  const lastFront = outline.indexOf(front.at(-1));
-  const marking = [
-    crossing(outline[firstFront - 1], outline[firstFront]),
-    ...front,
-    crossing(outline[lastFront + 1], outline[lastFront]),
-    // A rounded sock edge, highest in the middle of the paw.
-    { x: -half * 0.45, y: markY - 1.5 },
-    { x: half * 0.45, y: markY - 1.5 },
-  ];
-  return { outline, creases, marking };
+  return outline;
 }
 
 // Turns an abstract paw pose into a target: where the toe pads go, how high
@@ -172,33 +170,36 @@ function getPaw(scene, side) {
     };
   }
 
-  if (action === 'stretch' && hand.lift > 0) {
-    const { lift, extend } = hand;
-    const { desk } = scene;
-    const shoulder = left ? desk.leftShoulder : desk.rightShoulder;
-    const x = shoulder.x + (left ? -5 : 8) * unit;
-    const edge = desk.backLeft.y + (desk.backRight.y - desk.backLeft.y) * (x - desk.backLeft.x)
-      / (desk.backRight.x - desk.backLeft.x);
-    const target = { x, y: edge + (8 + 12 * extend) * unit };
-    const rise = Math.sin(Math.PI * lift) * 6;
-    return {
-      x: lerp(home.x, target.x, lift),
-      y: lerp(home.y, target.y, lift) - rise * unit,
-      lift: rise + 3 * lift,
-      curl: 0.45 * (1 - extend) * lift,
-      squash: 0,
-      spread: extend,
-      tilt: 0,
-      surface: 'desk',
-    };
-  }
-
   const pressure = clamp(mouse.pressure);
-  return left
+  const rest = left
     // Cupped over the mouse; a click presses the toes down a little.
     ? { x: home.x, y: home.y, lift: 0, curl: 0.3 * (1 - pressure), squash: 0.7 * pressure, spread: 0,
       tilt: mouse.lean, surface: 'mouse' }
     : { x: home.x, y: home.y - 0.5 * unit, lift: 0, curl: 0.12, squash: 0, spread: 0, tilt: 0, surface: 'keys' };
+
+  if (action === 'stretch' && hand.lift > 0) {
+    const { lift, extend } = hand;
+    const { desk } = scene;
+    const shoulder = left ? desk.leftShoulder : desk.rightShoulder;
+    const sideSign = left ? -1 : 1;
+    const motion = scene.reducedMotion ? 0.45 : 1;
+    const reach = ((left ? 58 : 68) + 7 * extend) * unit;
+    const rise = (53 + 14 * extend) * unit;
+    const arc = Math.sin(Math.PI * lift) * 16 * unit * motion;
+    const progress = lift * motion;
+    return {
+      x: lerp(rest.x, shoulder.x + sideSign * reach, progress) + sideSign * arc,
+      y: lerp(rest.y, shoulder.y - rise, progress),
+      lift: 17 * progress,
+      curl: lerp(rest.curl, 0.4 * (1 - extend), lift),
+      squash: rest.squash * (1 - lift),
+      spread: extend,
+      tilt: lerp(rest.tilt, sideSign * extend * 0.12 * motion, lift),
+      surface: rest.surface,
+    };
+  }
+
+  return rest;
 }
 
 // The midpoint of `from`→`to`, pushed `amount` to the left of that direction
@@ -216,12 +217,12 @@ function buildArm(target, shoulder, desk, unit) {
   const slope = (desk.backRight.y - desk.backLeft.y) / (desk.backRight.x - desk.backLeft.x);
   const edgeY = x => desk.backLeft.y + (x - desk.backLeft.x) * slope;
 
-  // The mitt follows the forearm, leaning a quarter of the way back upright
-  // so the cartoon paws stay friendly rather than splayed.
+  // The mitt follows the forearm and turns up as the cat raises its paw.
   const dx = target.x - shoulder.x;
-  const dy = Math.max(unit, target.y - shoulder.y);
-  const reach = Math.hypot(dx, dy);
-  const angle = Math.atan2(dx / reach * 0.75, dy / reach * 0.75 + 0.25) - target.tilt;
+  const dy = target.y - shoulder.y;
+  const reach = Math.max(unit, Math.hypot(dx, dy));
+  const downBias = 0.25 * smooth(dy / (20 * unit));
+  const angle = Math.atan2(dx / reach * (1 - downBias), dy / reach * (1 - downBias) + downBias) - target.tilt;
   const forward = { x: Math.sin(angle), y: Math.cos(angle) };
   // Paw coordinates → scene: +y runs along `forward`, +x to the paw's right
   // as seen on screen. A raised paw is a little nearer and so a little larger.
@@ -231,8 +232,7 @@ function buildArm(target, shoulder, desk, unit) {
     y: target.y + (-x * forward.x + y * forward.y) * size,
   });
 
-  const mitt = mittShape(target);
-  const outline = mitt.outline.map(toScene);
+  const outline = mittShape(target).map(toScene);
   const wristRight = outline[0];
   const wristLeft = outline.at(-1);
   // Shoulder corners lie across the arm, matching the wrist's sides.
@@ -250,38 +250,13 @@ function buildArm(target, shoulder, desk, unit) {
   // shoulder. The fill closes it across the shoulder, where the ink stops.
   const contour = [shoulderRight, rightSide, ...outline, leftSide, shoulderLeft];
 
-  // Fade into the chest just below the shoulder, in bands parallel to the
-  // desk edge so a slanted arm never turns see-through over the edge.
-  const norm = Math.hypot(1, slope);
-  const startY = Math.min(edgeY(shoulder.x) - edgeClearance * unit, shoulder.y + shoulderFade * unit);
-  const span = (startY - shoulder.y) / norm;
+  // Follow the arm's angle so the shoulder still blends when the paw goes up.
+  const span = Math.min(shoulderFade * unit, edgeY(shoulder.x) - shoulder.y - edgeClearance * unit);
   const fade = span > unit
-    ? { x1: shoulder.x, y1: startY, x2: shoulder.x + span * slope / norm, y2: startY - span / norm }
+    ? { x1: shoulder.x + forward.x * span, y1: shoulder.y + forward.y * span, x2: shoulder.x, y2: shoulder.y }
     : null;
-
-  // A cel shadow down the far side of the arm, clear of the shoulder fade.
-  const along = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
-  const inward = 3.6 * unit;
-  const ix = (shoulderLeft.x - shoulderRight.x) / (paw.shoulder * unit);
-  const iy = (shoulderLeft.y - shoulderRight.y) / (paw.shoulder * unit);
-  const shadeTop = along(shoulderRight, wristRight, 0.42);
-  const shadeMid = bowed(shadeTop, wristRight, bulge * 0.6);
-  const shade = [
-    shadeTop, shadeMid, wristRight, outline[1],
-    { x: outline[1].x + ix * inward, y: outline[1].y + iy * inward },
-    { x: wristRight.x + ix * inward, y: wristRight.y + iy * inward },
-    { x: shadeMid.x + ix * inward * 0.8, y: shadeMid.y + iy * inward * 0.8 },
-  ];
-
-  return {
-    contour,
-    shade,
-    creases: mitt.creases.map(line => line.map(toScene)),
-    marking: mitt.marking.map(toScene),
-    pads: toScene({ x: 0, y: 0 }),
-    forward,
-    fade,
-  };
+  const wrist = { x: (wristLeft.x + wristRight.x) / 2, y: (wristLeft.y + wristRight.y) / 2 };
+  return { contour, wrist, pads: toScene({ x: 0, y: 0 }), forward, fade };
 }
 
 // Advances a damped spring `state` ({ x, v }) toward `goal` by `dt` seconds.
@@ -353,33 +328,32 @@ function appendFade(defs, id, color, axis) {
   return { gradient, paint: `url(#${id})` };
 }
 
-function createPawView(svg, defs, shadows, paints, side) {
+function createPawView(svg, defs, shadows, shadowPaint, side) {
   const id = `desk-paw-${side}-${++nextId}`;
   const furFade = appendFade(defs, `${id}-fur`, palette.fur);
   const inkFade = appendFade(defs, `${id}-ink`, palette.ink, `${id}-fur`);
-  const shadow = appendSvg(shadows, 'ellipse', { fill: paints.shadow, opacity: '0' });
+  const shadow = appendSvg(shadows, 'ellipse', { fill: shadowPaint, opacity: '0' });
   const group = appendSvg(svg, 'g', { 'data-paw-side': side });
   const stroke = { fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
   const fill = appendSvg(group, 'path', { 'data-paw-part': 'fill', fill: palette.fur });
-  const shade = appendSvg(group, 'path', { 'data-paw-part': 'shade', fill: palette.furShade });
-  const marking = appendSvg(group, 'path', { 'data-paw-part': 'marking', fill: palette.mitt });
-  const grain = appendSvg(group, 'path', { 'data-paw-part': 'grain', fill: paints.grain });
+  const texture = appendSvg(group, 'path', { ...stroke, stroke: palette.furMarks, 'stroke-opacity': '0.24' });
   const ink = appendSvg(group, 'path', { ...stroke, 'data-paw-part': 'ink', stroke: palette.ink });
-  const creases = appendSvg(group, 'path', { ...stroke, 'data-paw-part': 'toes', stroke: palette.crease });
   const motion = { squash: { x: 0, v: 0 }, tilt: { x: 0, v: 0 }, last: null };
-  return { side, group, motion, shade, grain, furFade, inkFade, shadow, fill, marking, ink, creases };
+  return { side, motion, furFade, inkFade, shadow, fill, texture, ink };
 }
 
 // A soft shadow on the surface under the toe pads. It widens and fades as
 // the paw rises, and stays off the mouse, which has its own shading.
-function updateShadow(view, target, arm, unit, sceneUnit) {
-  const strength = target.surface === 'mouse' ? 0
-    : clamp(1 - target.lift / 15) * (target.surface === 'keys' ? 0.8 : 1);
-  writeAttribute(view.shadow, 'opacity', number(strength));
-  if (!strength) return;
+function updateShadow(view, target, arm, desk, unit, sceneUnit) {
   const { pads, forward } = arm;
   const x = pads.x - forward.x * 4 * unit;
   const y = pads.y - forward.y * 4 * unit + (target.lift + 1.2) * unit;
+  const backEdge = lerp(desk.backLeft.y, desk.backRight.y, (x - desk.backLeft.x) / (desk.backRight.x - desk.backLeft.x));
+  const visible = smooth((y - backEdge - 4.2 * unit) / (6 * unit));
+  const strength = target.surface === 'mouse' ? 0
+    : clamp(1 - target.lift / 15) * (target.surface === 'keys' ? 0.8 : 1) * visible;
+  writeAttribute(view.shadow, 'opacity', number(strength));
+  if (!strength) return;
   writeAttribute(view.shadow, 'cx', number(x / sceneUnit));
   writeAttribute(view.shadow, 'cy', number(y / sceneUnit));
   writeAttribute(view.shadow, 'rx', number((12.5 + target.lift * 0.35) * unit / sceneUnit));
@@ -391,21 +365,19 @@ function updateShadow(view, target, arm, unit, sceneUnit) {
 function updatePaw(view, target, shoulder, desk, unit, sceneUnit) {
   const arm = buildArm(target, shoulder, desk, unit);
   const toView = ({ x, y }) => ({ x: x / sceneUnit, y: y / sceneUnit });
-  const contour = arm.contour.map(toView);
+  const renderUnit = unit / sceneUnit;
+  const contour = inkContour(arm.contour.map(toView), renderUnit);
   const open = smoothPath(contour);
   // Close straight across the shoulder for the fill.
   const closed = `${open} L ${point(contour[0])} Z`;
+  const wrist = toView(arm.wrist);
+  const armTexture = furPath(toView(shoulder), wrist, renderUnit, armFurMarks);
+  const pawTexture = furPath(wrist, toView(arm.pads), renderUnit, pawFurMarks);
   writeAttribute(view.fill, 'd', closed);
-  writeAttribute(view.grain, 'd', closed);
-  writeAttribute(view.shade, 'd', smoothPath(arm.shade.map(toView), true));
+  writeAttribute(view.texture, 'd', `${armTexture} ${pawTexture}`);
+  writeAttribute(view.texture, 'stroke-width', number(0.94 * renderUnit));
   writeAttribute(view.ink, 'd', open);
-  writeAttribute(view.ink, 'stroke-width', number(paw.ink * unit / sceneUnit));
-
-  // The dark mitt is its own closed shape, so it needs no clip path (which
-  // would be re-rasterized every frame). The ink outline covers its rim.
-  writeAttribute(view.marking, 'd', smoothPath(arm.marking.map(toView), true));
-  writeAttribute(view.creases, 'd', arm.creases.map(line => smoothPath(line.map(toView))).join(' '));
-  writeAttribute(view.creases, 'stroke-width', number(0.95 * unit / sceneUnit));
+  writeAttribute(view.ink, 'stroke-width', number(paw.ink * renderUnit));
 
   const { furFade, inkFade } = view;
   if (arm.fade) {
@@ -415,7 +387,7 @@ function updatePaw(view, target, shoulder, desk, unit, sceneUnit) {
   }
   writeAttribute(view.fill, 'fill', arm.fade ? furFade.paint : palette.fur);
   writeAttribute(view.ink, 'stroke', arm.fade ? inkFade.paint : palette.ink);
-  updateShadow(view, target, arm, unit, sceneUnit);
+  updateShadow(view, target, arm, desk, unit, sceneUnit);
 }
 
 export function createDeskPaws(svg) {
@@ -423,11 +395,6 @@ export function createDeskPaws(svg) {
     throw new Error('Could not initialize the desk paw SVG');
   }
   const defs = appendSvg(svg, 'defs');
-  // The same faint paper grain as the painted cat.
-  const grainId = `desk-paw-grain-${++nextId}`;
-  const grain = appendSvg(defs, 'pattern', { id: grainId, patternUnits: 'userSpaceOnUse', width: '5', height: '6' });
-  appendSvg(grain, 'circle', { cx: '1', cy: '1.5', r: '0.32', fill: palette.grain, 'fill-opacity': '0.16' });
-  appendSvg(grain, 'circle', { cx: '3.6', cy: '4.4', r: '0.28', fill: palette.grain, 'fill-opacity': '0.1' });
   const shadowId = `desk-paw-shadow-${++nextId}`;
   const shade = appendSvg(defs, 'radialGradient', { id: shadowId });
   appendSvg(shade, 'stop', { offset: '0', 'stop-color': palette.shadow, 'stop-opacity': '0.26' });
@@ -435,8 +402,7 @@ export function createDeskPaws(svg) {
   appendSvg(shade, 'stop', { offset: '1', 'stop-color': palette.shadow, 'stop-opacity': '0' });
   // Shadows lie on the desk, underneath both arms.
   const shadows = appendSvg(svg, 'g', { 'data-paw-part': 'shadows' });
-  const paints = { shadow: `url(#${shadowId})`, grain: `url(#${grainId})` };
-  const views = ['left', 'right'].map(side => createPawView(svg, defs, shadows, paints, side));
+  const views = ['left', 'right'].map(side => createPawView(svg, defs, shadows, `url(#${shadowId})`, side));
   // Draws both paws. Returns true while their follow-through still moves.
   return (scene) => {
     const { width, height, desk, unit, pawScale = 1, elapsed = 0 } = scene;
