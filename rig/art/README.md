@@ -3,8 +3,11 @@
 | 原画 | 成品 |
 | --- | --- |
 | `yellow-cat-cel.png` | `app/assets/yellow-cat.png`、`app/assets/yellow-cat-base.png`、`app/assets/yellow-cat-gaze.png`、`app/assets/AppIcon.icns`、`app/assets/AppIcon.ico` |
+| `yellow-cat-cel.png`（重新上色） | `app/assets/siamese-cat.png`、`app/assets/siamese-cat-base.png`、`app/assets/siamese-cat-gaze.png` |
 
-原画由内置 ImageGen 根据用户提供的两张黄猫参考图绘制。运行 `python3 rig/prepare-desk-art.py`，使用 Pillow 生成静态贴图、动画底图、眼睛遮罩和平台图标。
+原画由内置 ImageGen 根据用户提供的两张黄猫参考图绘制。运行 `python3 rig/prepare-desk-art.py`，使用 Pillow 和 NumPy 生成静态贴图、动画底图、眼睛遮罩和平台图标。
+
+暹罗猫皮肤「暹暹」没有单独的原画。脚本把小黄原画的每个像素分解成黄毛、墨线和眼白三种颜色的比例，再把黄毛换成奶油色，并在耳尖、面罩、尾巴和脚上叠加海豹棕的重点色，手绘墨线和抗锯齿边缘保持不变。它的眼睛遮罩在瞳孔位置记录虹膜外圈、虹膜和竖瞳三档亮度，供 `app/model.js` 上色。
 
 键盘、鼠标垫和鼠标由 `app/desk-props.js` 按桌面透视绘制，配色来自新的黄猫场景。`desk-props.png` 和 `mouse-perspective.png` 保留作道具造型参考。前爪由 `app/desk-paws.js` 使用同一套三趾轮廓绘制。
 

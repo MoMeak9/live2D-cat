@@ -1,5 +1,6 @@
-// Draws two golden forepaws in scene coordinates. The same rounded three-toe
-// silhouette curls over keys and spreads when the cat raises a paw.
+// Draws two forepaws in scene coordinates, in the colours of the current skin
+// (skins.js). The same rounded three-toe silhouette curls over keys and
+// spreads when the cat raises a paw.
 
 import { pawKeys } from './paw-motion.js';
 
@@ -7,10 +8,10 @@ const svgNamespace = 'http://www.w3.org/2000/svg';
 const sceneWidth = 340;
 const palette = {
   ink: '#100d0b',
-  fur: '#fcc201',
-  furMarks: '#99680a',
   shadow: '#4e2b22',
 };
+// Point colours (a Siamese mitt) fade in from just behind the wrist.
+const pointFade = { start: -2, end: 5 };
 
 // Measurements in paw units (one scene unit for the full-size cat).
 const paw = {
@@ -330,16 +331,28 @@ function appendFade(defs, id, color, axis) {
 
 function createPawView(svg, defs, shadows, shadowPaint, side) {
   const id = `desk-paw-${side}-${++nextId}`;
-  const furFade = appendFade(defs, `${id}-fur`, palette.fur);
+  const furFade = appendFade(defs, `${id}-fur`, palette.ink);
   const inkFade = appendFade(defs, `${id}-ink`, palette.ink, `${id}-fur`);
+  // Runs the other way: transparent behind the wrist, solid toward the toes.
+  const pointsFade = appendFade(defs, `${id}-points`, palette.ink);
+  pointsFade.gradient.firstChild.setAttribute('stop-opacity', '0');
+  pointsFade.gradient.lastChild.setAttribute('stop-opacity', '1');
   const shadow = appendSvg(shadows, 'ellipse', { fill: shadowPaint, opacity: '0' });
   const group = appendSvg(svg, 'g', { 'data-paw-side': side });
   const stroke = { fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
-  const fill = appendSvg(group, 'path', { 'data-paw-part': 'fill', fill: palette.fur });
-  const texture = appendSvg(group, 'path', { ...stroke, stroke: palette.furMarks, 'stroke-opacity': '0.24' });
+  const fill = appendSvg(group, 'path', { 'data-paw-part': 'fill' });
+  const points = appendSvg(group, 'path', { 'data-paw-part': 'points', fill: pointsFade.paint });
+  const texture = appendSvg(group, 'path', { ...stroke, 'stroke-opacity': '0.24' });
   const ink = appendSvg(group, 'path', { ...stroke, 'data-paw-part': 'ink', stroke: palette.ink });
   const motion = { squash: { x: 0, v: 0 }, tilt: { x: 0, v: 0 }, last: null };
-  return { side, motion, furFade, inkFade, shadow, fill, texture, ink };
+  return { side, motion, furFade, inkFade, pointsFade, shadow, fill, points, texture, ink };
+}
+
+function paintPawView(view, colors) {
+  for (const stop of view.furFade.gradient.children) stop.setAttribute('stop-color', colors.fur);
+  for (const stop of view.pointsFade.gradient.children) stop.setAttribute('stop-color', colors.points ?? colors.fur);
+  view.texture.setAttribute('stroke', colors.furMarks);
+  view.points.style.display = colors.points ? '' : 'none';
 }
 
 // A soft shadow on the surface under the toe pads. It widens and fades as
@@ -362,7 +375,7 @@ function updateShadow(view, target, arm, desk, unit, sceneUnit) {
 
 // `unit` is one paw unit in scene pixels and `sceneUnit` one unit of the
 // SVG's viewBox; they differ when the cat is drawn smaller.
-function updatePaw(view, target, shoulder, desk, unit, sceneUnit) {
+function updatePaw(view, target, shoulder, desk, unit, sceneUnit, colors) {
   const arm = buildArm(target, shoulder, desk, unit);
   const toView = ({ x, y }) => ({ x: x / sceneUnit, y: y / sceneUnit });
   const renderUnit = unit / sceneUnit;
@@ -377,6 +390,19 @@ function updatePaw(view, target, shoulder, desk, unit, sceneUnit) {
   writeAttribute(view.texture, 'd', `${armTexture} ${pawTexture}`);
   writeAttribute(view.texture, 'stroke-width', number(0.94 * renderUnit));
   writeAttribute(view.ink, 'd', open);
+  if (colors.points) {
+    writeAttribute(view.points, 'd', closed);
+    const { wrist: from, forward } = arm;
+    const along = distance => ({ x: (from.x + forward.x * distance * unit) / sceneUnit,
+      y: (from.y + forward.y * distance * unit) / sceneUnit });
+    const start = along(pointFade.start);
+    const end = along(pointFade.end);
+    const { gradient } = view.pointsFade;
+    writeAttribute(gradient, 'x1', number(start.x));
+    writeAttribute(gradient, 'y1', number(start.y));
+    writeAttribute(gradient, 'x2', number(end.x));
+    writeAttribute(gradient, 'y2', number(end.y));
+  }
   writeAttribute(view.ink, 'stroke-width', number(paw.ink * renderUnit));
 
   const { furFade, inkFade } = view;
@@ -385,12 +411,14 @@ function updatePaw(view, target, shoulder, desk, unit, sceneUnit) {
       writeAttribute(furFade.gradient, name, number(arm.fade[name] / sceneUnit));
     }
   }
-  writeAttribute(view.fill, 'fill', arm.fade ? furFade.paint : palette.fur);
+  writeAttribute(view.fill, 'fill', arm.fade ? furFade.paint : colors.fur);
   writeAttribute(view.ink, 'stroke', arm.fade ? inkFade.paint : palette.ink);
   updateShadow(view, target, arm, desk, unit, sceneUnit);
 }
 
-export function createDeskPaws(svg) {
+// `colors` are a skin's paw colours: { fur, furMarks, points }. Returns
+// { draw, setColors }.
+export function createDeskPaws(svg, colors) {
   if (svg.namespaceURI !== svgNamespace || svg.localName !== 'svg') {
     throw new Error('Could not initialize the desk paw SVG');
   }
@@ -403,8 +431,13 @@ export function createDeskPaws(svg) {
   // Shadows lie on the desk, underneath both arms.
   const shadows = appendSvg(svg, 'g', { 'data-paw-part': 'shadows' });
   const views = ['left', 'right'].map(side => createPawView(svg, defs, shadows, `url(#${shadowId})`, side));
+  function setColors(next) {
+    colors = next;
+    for (const view of views) paintPawView(view, colors);
+  }
+  setColors(colors);
   // Draws both paws. Returns true while their follow-through still moves.
-  return (scene) => {
+  function draw(scene) {
     const { width, height, desk, unit, pawScale = 1, elapsed = 0 } = scene;
     if (width <= 0 || height <= 0) return false;
     writeAttribute(svg, 'viewBox', `0 0 ${sceneWidth} ${number(height / unit)}`);
@@ -417,8 +450,9 @@ export function createDeskPaws(svg) {
       const shoulder = view.side === 'left' ? desk.leftShoulder : desk.rightShoulder;
       const target = getPaw(pawScene, view.side);
       moving = soften(view, target, pawUnit, dt, scene.reducedMotion) || moving;
-      updatePaw(view, target, shoulder, desk, pawUnit, unit);
+      updatePaw(view, target, shoulder, desk, pawUnit, unit, colors);
     }
     return moving;
-  };
+  }
+  return { draw, setColors };
 }

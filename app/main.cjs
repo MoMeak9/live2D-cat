@@ -11,6 +11,12 @@ const HEIGHT = 280;
 const EDGE_GAP = 18;
 const DRAG_DISTANCE = 5;
 const CURSOR_SAMPLE_MS = 33;
+// Cat skins. Keep the ids and names in sync with app/skins.js.
+const SKINS = [
+  { id: 'yellow', name: '小黄', label: '小黄 · 黄猫' },
+  { id: 'siamese', name: '暹暹', label: '暹暹 · 暹罗猫' },
+];
+const DEFAULT_SKIN = SKINS[0].id;
 const ASSET_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.css', 'text/css; charset=utf-8'],
@@ -50,6 +56,7 @@ function readSettings() {
     return {
       alwaysOnTop: data.alwaysOnTop !== false,
       followInput: data.followInput === true,
+      skin: SKINS.some(skin => skin.id === data.skin) ? data.skin : DEFAULT_SKIN,
       // Positions saved for a taller window keep the cat where it was on screen.
       position: Number.isSafeInteger(data.x) && Number.isSafeInteger(data.y)
         ? { x: data.x, y: data.y + (Number.isSafeInteger(data.height) ? data.height : 340) - HEIGHT }
@@ -59,8 +66,12 @@ function readSettings() {
     if (error.code !== 'ENOENT' && !(error instanceof SyntaxError) && !(error instanceof TypeError)) {
       console.error('Could not read pet settings:', error);
     }
-    return { alwaysOnTop: true, followInput: false };
+    return { alwaysOnTop: true, followInput: false, skin: DEFAULT_SKIN };
   }
+}
+
+function petName() {
+  return (SKINS.find(skin => skin.id === settings.skin) ?? SKINS[0]).name;
 }
 
 function saveSettings() {
@@ -69,8 +80,8 @@ function saveSettings() {
   const file = settingsPath();
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const { alwaysOnTop, followInput } = settings;
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ x, y, height: HEIGHT, alwaysOnTop, followInput }));
+    const { alwaysOnTop, followInput, skin } = settings;
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ x, y, height: HEIGHT, alwaysOnTop, followInput, skin }));
     fs.renameSync(`${file}.tmp`, file);
   } catch (error) {
     console.error('Could not save pet settings:', error);
@@ -181,7 +192,7 @@ function startInputSampler() {
     : path.join(__dirname, '..', 'dist', 'dev', name);
   const child = spawn(executable, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
   inputSampler = child;
-  tray.setToolTip(app.getName());
+  tray.setToolTip(petName());
   child.stdout.setEncoding('ascii');
   child.stdout.on('data', pulses => {
     if (inputSampler === child) petWindow.webContents.send('pet:input-activity', pulses);
@@ -192,7 +203,7 @@ function startInputSampler() {
     settings.followInput = false;
     saveSettings();
     refreshTrayMenu();
-    tray.setToolTip(`${app.getName()} · 键鼠联动暂时不可用，可在菜单中重新开启`);
+    tray.setToolTip(`${petName()} · 键鼠联动暂时不可用，可在菜单中重新开启`);
     console.warn('The input activity sampler stopped unexpectedly.');
   };
   child.once('error', failed);
@@ -219,11 +230,30 @@ function requestPetAction(channel) {
   petWindow.webContents.send(channel);
 }
 
+function chooseSkin(id) {
+  if (settings.skin === id) return;
+  settings.skin = id;
+  saveSettings();
+  petWindow.webContents.send('pet:skin-changed', id);
+  tray.setToolTip(petName());
+  refreshTrayMenu();
+}
+
 function buildPetMenu(visible = petWindow.isVisible()) {
+  const name = petName();
   return Menu.buildFromTemplate([
     { label: visible ? '隐藏猫咪' : '显示猫咪', click: visible ? hidePet : showPet },
-    { label: `让${app.getName()}敲键盘`, click: () => requestPetAction('pet:typing-requested') },
-    { label: `让${app.getName()}伸伸爪`, click: () => requestPetAction('pet:stretch-requested') },
+    { label: `让${name}敲键盘`, click: () => requestPetAction('pet:typing-requested') },
+    { label: `让${name}伸伸爪`, click: () => requestPetAction('pet:stretch-requested') },
+    {
+      label: '皮肤',
+      submenu: SKINS.map(skin => ({
+        label: skin.label,
+        type: 'radio',
+        checked: settings.skin === skin.id,
+        click: () => chooseSkin(skin.id),
+      })),
+    },
     {
       label: '跟随键盘敲击和鼠标点击',
       type: 'checkbox',
@@ -282,13 +312,18 @@ function registerRendererControls() {
     },
   };
 
+  const fromPet = event => event.sender === petWindow.webContents
+    && event.senderFrame === petWindow.webContents.mainFrame && event.senderFrame.url === PET_URL;
   for (const [channel, handler] of Object.entries(controls)) {
     ipcMain.on(channel, (event, value) => {
-      if (event.sender !== petWindow.webContents || event.senderFrame !== petWindow.webContents.mainFrame
-        || event.senderFrame.url !== PET_URL) return;
-      handler(value);
+      if (fromPet(event)) handler(value);
     });
   }
+  // Synchronous, so the first frame already shows the saved skin. Always
+  // reply: a synchronous message without a reply blocks the renderer.
+  ipcMain.on('pet:get-skin', (event) => {
+    event.returnValue = fromPet(event) ? settings.skin : DEFAULT_SKIN;
+  });
 }
 
 function configureSession() {
@@ -373,7 +408,7 @@ async function startApp() {
   if (process.platform === 'darwin') icon.setTemplateImage(true);
   tray = new Tray(icon);
   if (process.platform === 'darwin' && icon.isEmpty()) tray.setTitle('🐾');
-  tray.setToolTip(app.getName());
+  tray.setToolTip(petName());
   refreshTrayMenu();
 
   screen.on('display-added', fitPet);

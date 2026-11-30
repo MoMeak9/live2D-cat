@@ -44,7 +44,9 @@ function keyUnder(paw) {
   return paw.hop < 0.5 ? paw.from : paw.to;
 }
 
-export function createDeskScene({ scene, pet, mouseCanvas, keyboardCanvas, paws, reducedMotion, onStart, onEnd }) {
+export function createDeskScene({
+  scene, pet, mouseCanvas, keyboardCanvas, paws, pawColors, reducedMotion, onStart, onEnd,
+}) {
   const mouseMotion = createMouseMotion();
   const seat = { value: 0, x: 0, y: 0 };
   // What each layer last drew; null forces a redraw.
@@ -57,11 +59,11 @@ export function createDeskScene({ scene, pet, mouseCanvas, keyboardCanvas, paws,
   let stretchIndex = 0;
   let frame = 0;
   let lastFrame = 0;
-  let renderPaws;
+  let deskPaws;
   let props;
 
   try {
-    renderPaws = createDeskPaws(paws);
+    deskPaws = createDeskPaws(paws, pawColors);
   } catch (error) {
     console.warn('The foreground paws could not render.', error);
   }
@@ -266,7 +268,7 @@ export function createDeskScene({ scene, pet, mouseCanvas, keyboardCanvas, paws,
     const shifted = { ...desk, leftShoulder: shift(desk.leftShoulder), rightShoulder: shift(desk.rightShoulder) };
     const mouseState = renderMouse();
     const keysBusy = renderKeys();
-    const pawsBusy = renderPaws?.({
+    const pawsBusy = deskPaws?.draw({
       ...geometry,
       elapsed,
       pawScale: geometry.catScale,
@@ -291,6 +293,11 @@ export function createDeskScene({ scene, pet, mouseCanvas, keyboardCanvas, paws,
   return {
     resize,
     start,
+    // Repaints the paws in another skin's colours.
+    setPawColors(colors) {
+      deskPaws?.setColors(colors);
+      if (render(performance.now())) wake();
+    },
     stopAutomaticStretch,
     // Stops the current activity and forgets any queued one.
     cancel() {

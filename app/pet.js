@@ -1,4 +1,5 @@
 import { createDeskScene } from './desk-scene.js';
+import { getSkin } from './skins.js';
 
 const scene = document.querySelector('.desktop-pet');
 const pet = document.querySelector('#pet');
@@ -28,6 +29,16 @@ let asleep = false;
 let eyeClosure = 0;
 let catBounds;
 let nextIdleStretch = performance.now() + 19000 + Math.random() * 12000;
+let skin = getSkin(desktop?.getSkin?.());
+let catModel;
+
+function showSkin() {
+  if (!portrait.src.endsWith(skin.portrait.slice(1))) portrait.src = skin.portrait;
+  pet.setAttribute('aria-label', `戳戳${skin.name}`);
+  scene.setAttribute('aria-label', skin.name);
+  scene.dataset.skin = skin.id;
+}
+showSkin();
 
 const desk = createDeskScene({
   scene,
@@ -35,6 +46,7 @@ const desk = createDeskScene({
   mouseCanvas: document.querySelector('#mouse-layer'),
   keyboardCanvas: document.querySelector('#keyboard-layer'),
   paws: document.querySelector('#desk-paws'),
+  pawColors: skin.paws,
   reducedMotion,
   onStart(kind, automatic) {
     if (kind === 'input') return;
@@ -43,11 +55,11 @@ const desk = createDeskScene({
     if (automatic) return;
     clearTimeout(feedbackTimer);
     feedback.replaceChildren();
-    status.textContent = kind === 'typing' ? '小黄开始敲键盘了' : '小黄伸了伸爪';
+    status.textContent = kind === 'typing' ? `${skin.name}开始敲键盘了` : `${skin.name}伸了伸爪`;
   },
   onEnd(kind, automatic, finished) {
     deferIdleStretch();
-    if (finished && !automatic) status.textContent = kind === 'typing' ? '小黄敲完键盘了' : '小黄伸完爪了';
+    if (finished && !automatic) status.textContent = kind === 'typing' ? `${skin.name}敲完键盘了` : `${skin.name}伸完爪了`;
   },
 });
 
@@ -75,24 +87,24 @@ function toggleSleep() {
   if (asleep) {
     desk.cancel();
     desk.releaseMouse();
-    showFeedback('sleep', ['Z', 'z'], '小黄睡着了');
+    showFeedback('sleep', ['Z', 'z'], `${skin.name}睡着了`);
   } else {
     lastPat = performance.now() / 1000;
     deferIdleStretch();
-    showFeedback('pet', ['♥'], '小黄醒啦');
+    showFeedback('pet', ['♥'], `${skin.name}醒啦`);
   }
 }
 
 function pat(side = 0) {
   if (asleep) {
-    showFeedback('sleep', ['Z', 'z'], '小黄在打盹');
+    showFeedback('sleep', ['Z', 'z'], `${skin.name}在打盹`);
     return;
   }
 
   lastPat = performance.now() / 1000;
   patSide = side;
   nextIdleStretch = Math.max(nextIdleStretch, performance.now() + 5000);
-  showFeedback('pet', ['♥', '♥', '♥'], '小黄歪了歪头');
+  showFeedback('pet', ['♥', '♥', '♥'], `${skin.name}歪了歪头`);
 }
 
 function tap(side) {
@@ -104,6 +116,22 @@ function tap(side) {
     lastTap = at;
     pat(side);
   }
+}
+
+async function changeSkin(id) {
+  const next = getSkin(id);
+  if (next === skin) return;
+  skin = next;
+  // Wait for the textures so the body, portrait and paws change together.
+  try {
+    await catModel?.setSkin(next);
+  } catch (error) {
+    console.warn('Could not load the cat skin.', error);
+  }
+  if (skin !== next) return;
+  showSkin();
+  desk.setPawColors(skin.paws);
+  showFeedback('pet', ['✦', '♥', '✦'], `换成${skin.name}啦`);
 }
 
 function deferIdleStretch() {
@@ -226,6 +254,7 @@ desktop?.onCursorMoved?.(({ x, y, screenU, screenV }) => {
 });
 desktop?.onTypingRequested?.(() => desk.start('typing'));
 desktop?.onStretchRequested?.(() => desk.start('stretch'));
+desktop?.onSkinChanged?.(id => void changeSkin(id));
 
 desktop?.onInputActivity?.(pulses => {
   if (pulses === 'reset') {
@@ -295,7 +324,11 @@ async function startModel() {
   try {
     resizeCanvas();
     const { createCatModel } = await import('./model.js');
-    const model = await createCatModel(canvas);
+    const requested = skin;
+    const model = await createCatModel(canvas, requested);
+    catModel = model;
+    // The skin may have changed while the model loaded.
+    if (requested !== skin) await model.setSkin(skin);
     observer = new ResizeObserver(resizeCanvas);
     observer.observe(pet);
     window.addEventListener('resize', resizeCanvas);
