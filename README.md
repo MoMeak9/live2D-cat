@@ -20,7 +20,7 @@
 - **单击**可以摸摸它。猫咪会朝手指轻蹭、低头眯眼，肩膀随之放松，再慢慢抬头。
 - **双击**或聚焦后按 **N**，可以让它打盹或醒来。
 - 从爪印菜单选择 **让暹暹敲键盘**，或聚焦后按 **T**，它会先看向键盘，左爪先按，握鼠标的右爪随后加入。换手时肩膀也会轻轻移重心，两段敲击之间会停顿一下。
-- 在托盘或菜单栏勾选 **跟随键盘敲击和鼠标点击**，在其他应用打字时，单次敲击会带动猫的左爪，连续敲击会让右爪从鼠标移到键盘。停手后双爪归位。点击或按住鼠标主键时，爪尖会随之下压。这个选项默认关闭，隐藏或退出桌宠时会停止监听。macOS 读取系统事件计数，Windows 根据 Raw Input 的按下和抬起标志判断动作。传给动画的只有敲击、鼠标按下和松开三种信号，全程在本机处理。
+- 在托盘或菜单栏勾选 **跟随键盘敲击和鼠标点击**，在其他应用打字时，单次敲击会带动猫的左爪，连续敲击会让右爪从鼠标移到键盘，双爪不时换到相邻的键上。停手后双爪归位。点击或按住鼠标主键时，爪尖会随之下压。这个选项默认关闭，隐藏或退出桌宠时会停止监听。macOS 读取系统事件计数，Windows 根据 Raw Input 的按下和抬起标志判断动作。传给动画的只有敲击、鼠标按下和松开三种信号，全程在本机处理。
 - 从爪印菜单选择 **让暹暹伸伸爪**，或聚焦后按 **S**，可以让它收爪、探一下，再回到原位。
 - **右键**点击猫咪能打开菜单，聚焦后按 **Esc** 可以暂时隐藏。
 
@@ -44,6 +44,13 @@ macOS 默认生成通用 DMG，也可以执行 `npm run build:mac -- arm64` 或 
 
 Windows 默认生成 x64 ZIP。使用支持 7zip 写入的 bsdtar 时，可以执行 `npm run build:win -- 7z` 生成 x64 的 LZMA2 压缩包。
 
-`app/assets/siamese.png`、`app/assets/keyboard.png` 和 `app/assets/desk-mouse.png` 是用内置 ImageGen 创作的暹罗猫、键盘和鼠标。两只前爪各用一组 SVG 路径。掌面和手腕连成一块不透明的色面，趾线随握持、抬起和落键的轮廓连续变化。鼠标上的右爪和鼠标使用同一个移动偏移。敲击节奏同时驱动落爪、键帽下沉，以及 Cubism 的胸肩侧移和前倾。用安装了 Pillow 的 Python 运行 `python3 rig/prepare-desk-art.py` 可以重建猫咪和道具贴图。原图与生成提示词见 [rig/art/README.md](rig/art/README.md)。
+`app/assets/siamese.png`、`app/assets/keyboard.png` 和 `app/assets/desk-mouse.png` 是用内置 ImageGen 创作的暹罗猫、键盘和鼠标。桌面上的动画分成几个模块，由 `app/desk-scene.js` 用同一个动画帧循环驱动，桌面静止时循环自动停下：
+
+- `app/paw-motion.js` 生成爪子的姿势：脚本化的两段敲击、跟随真实按键的敲击和伸爪。每只爪有一个常用键和几颗相邻的键，敲击之间会抬爪跳到邻键，离下一次落键太近时留在原键。
+- `app/desk-paws.js` 用 SVG 画两只前爪。掌面和手腕连成一块不透明的色面，毛色与猫身一致，手臂在桌沿以上渐隐进胸口。趾线随握持、抬起和落键的轮廓连续变化，爪下有随高度变淡的软阴影。
+- `app/keyboard-view.js` 在 canvas 上逐像素绘制朝向小猫的透视键盘面，任何设备像素比下都清晰，每颗键帽可以单独按下。爪子按到哪颗键，哪颗键就随落爪深度下沉，重击时整块键盘轻轻一顿。
+- `app/mouse-motion.js` 让鼠标以略带惯性的弹簧跟随光标，并处理按下、按住和补放点击。鼠标随握着它的前臂转动，右爪与鼠标共用同一个位移和转角。
+
+敲击节奏同时驱动落爪、键帽下沉，以及 Cubism 的胸肩侧移和前倾。用安装了 Pillow 的 Python 运行 `python3 rig/prepare-desk-art.py` 可以重建猫咪和道具贴图。原图与生成提示词见 [rig/art/README.md](rig/art/README.md)。
 
 修改 Cubism 绑定时，使用 Rust 工具链运行 `rig/build-model.sh` 重建 `.moc3`。运行时使用官方 Cubism Core，第三方说明见 `app/THIRD-PARTY-NOTICES.txt`。[Cubism Core](https://docs.live2d.com/en/cubism-sdk-manual/cubism-core/) · [Ayatsuri2D 导出工具](https://github.com/Ayatsuri2D/ayatsuri_2d/blob/170d889986ede267ace09ee388bca05c8788f9b7/LICENSING.md)

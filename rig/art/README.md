@@ -6,7 +6,7 @@
 | `desk-props.png` | `app/assets/keyboard.png` |
 | `mouse-perspective.png` | `app/assets/desk-mouse.png` |
 
-原画由内置 ImageGen 以原有暹罗猫和项目参考图为输入绘制。运行 `python3 rig/prepare-desk-art.py`，使用 Pillow 按表格生成运行时贴图。前爪由 `app/desk-paws.js` 中分别绘制的卡通轮廓表现，打字时在固定键位切换姿势。
+原画由内置 ImageGen 以原有暹罗猫和项目参考图为输入绘制。运行 `python3 rig/prepare-desk-art.py`，使用 Pillow 按表格生成运行时贴图。前爪由 `app/desk-paws.js` 中分别绘制的卡通轮廓表现，打字时在相邻键位之间移动。`app/keyboard-view.js` 中的键帽位置按 `keyboard.png` 描出，重画键盘后需要一并更新。
 
 ## 图像提示词
 

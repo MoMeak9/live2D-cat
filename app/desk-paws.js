@@ -1,3 +1,5 @@
+import { pawKeys } from './paw-motion.js';
+
 // Each contour starts at the outside of the wrist and ends at the inside.
 // Matching quadratic control points let the ink and toes move together.
 const drawings = [
@@ -36,11 +38,20 @@ const heldGrip = {
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 const sceneWidth = 340;
-const inkColor = '#57382e';
-const furColor = '#f1d6bc';
-const markingColor = '#a67a6c';
+// Matched to the painted cat: cream fur, seal-point mitts and its brown ink.
+const palette = {
+  ink: '#4e2b22',
+  fur: '#f9dcc6',
+  mitt: '#8b5b4e',
+  shadow: '#4e2b22',
+};
 const gripDrawings = [drawings[0], heldGrip];
-let nextClipId = 0;
+// The shoulder ends 7 units above the back edge of the desk. Above the edge
+// the arm fades into the chest; below it the arm stays opaque so the desk
+// edge never shows through.
+const shoulderRise = 7;
+const edgeClearance = 0.5;
+let nextId = 0;
 
 const clamp = value => Math.max(0, Math.min(1, value));
 function smooth(value) {
@@ -54,6 +65,10 @@ function number(value) {
 
 function point(x, y) {
   return `${number(x)} ${number(y)}`;
+}
+
+function lerp(from, to, mix) {
+  return from + (to - from) * mix;
 }
 
 function quadratics(points) {
@@ -77,22 +92,31 @@ function sampleDrawing(frames, phase) {
 
   // Interpolate the control points directly. Only serialization to CSS
   // coordinates is rounded, so fast movement does not snap to a pose bin.
-  const blend = name => frames[index][name].map((start, i) =>
-    start + (frames[index + 1][name][i] - start) * mix);
+  const blend = name => frames[index][name].map((start, i) => lerp(start, frames[index + 1][name][i], mix));
   return { outline: blend('outline'), marking: blend('marking'), toes: blend('toes') };
 }
 
+// Where a working paw aims: between the key it left and the key it is
+// hopping to.
+function keyTarget(scene, hand, fallback) {
+  const from = scene.keyPoint(hand.from) ?? fallback;
+  const to = scene.keyPoint(hand.to) ?? fallback;
+  return { x: lerp(from.x, to.x, hand.hop), y: lerp(from.y, to.y, hand.hop) };
+}
+
+// Turns an abstract paw pose into a drawing: position, angle, contour phase
+// and height above the surface underneath.
 function getPaw(scene, side) {
-  const { pose, action, mouse, keyboard, desk, width } = scene;
+  const { pose, action, mouse, desk, unit } = scene;
   const left = side === 'left';
   const hand = pose[side];
-  const unit = width / sceneWidth;
   // Side names use screen coordinates. The facing cat holds the mouse in its own right paw.
-  const contact = left ? mouse.contact : keyboard.right;
+  const restKey = scene.keyPoint(pawKeys.right.home);
+  const contact = left ? mouse.contact : restKey;
   const root = left ? desk.leftPawRoot : desk.rightPawRoot;
-  const pressure = clamp(mouse.pressure ?? 0);
+  const pressure = clamp(mouse.pressure);
   const forearmAngle = Math.atan2(root.x - contact.x, Math.max(unit, contact.y - root.y));
-  const restAngle = left ? 0.24 + 0.46 * forearmAngle - pressure * 0.08 : 0.42 * forearmAngle;
+  const restAngle = left ? 0.24 + 0.46 * forearmAngle + mouse.lean - pressure * 0.08 : 0.42 * forearmAngle;
   const restShape = left ? 0 : 1.76;
   // The inner toe of the grip is at local (4, 0). Keep that toe planted
   // as the grip rotates. The other paw rests lightly on its actual keycap.
@@ -100,7 +124,7 @@ function getPaw(scene, side) {
   const restY = contact.y - (left ? 4 * unit * Math.sin(restAngle) : 0.5 * unit);
 
   if (hand.travel > 0) {
-    const key = keyboard[side];
+    const key = keyTarget(scene, hand, contact);
     const { travel, height, arc } = hand;
     const lift = height > 0 && scene.reducedMotion ? height * 0.45 : height;
     const approach = -Math.atan2(key.x - root.x, key.y - root.y);
@@ -110,10 +134,11 @@ function getPaw(scene, side) {
     return {
       shape: left ? curl + (1 + load) * smooth((travel - 0.40) / 0.60)
         : restShape + (2 + load - restShape) * travel,
-      x: homeX + (key.x - homeX) * travel,
-      y: restY + (key.y - restY) * travel - lift * unit,
-      angle: restAngle + (keyAngle - restAngle + pose.bodyShift * 0.05) * travel
-        + (left ? 0.16 : -0.10) * arc,
+      x: lerp(homeX, key.x, travel),
+      y: lerp(restY, key.y, travel) - lift * unit,
+      angle: lerp(restAngle, keyAngle + pose.bodyShift * 0.05, travel) + (left ? 0.16 : -0.10) * arc,
+      lift: Math.max(0, lift),
+      surface: travel > 0.6 ? 'keys' : 'desk',
     };
   }
 
@@ -121,27 +146,31 @@ function getPaw(scene, side) {
     const { lift, extend } = hand;
     const targetX = root.x + (left ? -5 : 8) * unit;
     const targetY = root.y + (3 + 12 * extend) * unit;
+    const rise = Math.sin(Math.PI * lift) * 6;
     return {
       shape: restShape + (1 + extend - restShape) * lift,
-      x: homeX + (targetX - homeX) * lift,
-      y: restY + (targetY - restY) * lift - Math.sin(Math.PI * lift) * 6 * unit,
-      angle: restAngle + ((left ? 0.13 : -0.08) - restAngle) * lift,
+      x: lerp(homeX, targetX, lift),
+      y: lerp(restY, targetY, lift) - rise * unit,
+      angle: lerp(restAngle, left ? 0.13 : -0.08, lift),
+      lift: rise + 4 * lift,
+      surface: 'desk',
     };
   }
 
-  return { grip: left, shape: left ? pressure : restShape, x: homeX, y: restY, angle: restAngle };
+  return { grip: left, shape: left ? pressure : restShape, x: homeX, y: restY, angle: restAngle, lift: 0,
+    surface: left ? 'mouse' : 'keys' };
 }
 
 function wristInk(paw, contour, desk, unit, left) {
-  const { arc, cuff } = contour;
-  const [lx, ly, rx, ry] = cuff;
+  const { arc, cuff: cuffPoints } = contour;
+  const [lx, ly, rx, ry] = cuffPoints;
   const sin = Math.sin(paw.angle);
   const cos = Math.cos(paw.angle);
   const slope = (desk.backRight.y - desk.backLeft.y) / (desk.backRight.x - desk.backLeft.x);
   const edgeY = x => desk.backLeft.y + (x - desk.backLeft.x) * slope;
   const reach = ((paw.y - edgeY(paw.x)) / unit + 4) / (cos + slope * sin);
   const length = reach + Math.min(ly, ry);
-  if (length <= 0) return `M ${point(rx, ry)}${arc}`;
+  if (length <= 0) return { path: `M ${point(rx, ry)}${arc}` };
 
   const blend = smooth(length / 9);
   const projectedX = paw.x + unit * reach * sin;
@@ -152,17 +181,44 @@ function wristInk(paw, contour, desk, unit, left) {
   const halfWidth = (rx - lx) / 2 + 2.5;
   function shoulderPoint(sign, cuffX, cuffY) {
     const x = shoulderX + sign * halfWidth * unit;
-    const y = edgeY(x) - 7 * unit;
+    const y = edgeY(x) - shoulderRise * unit;
     const dx = (x - paw.x) / unit;
     const dy = (y - paw.y) / unit;
-    return point(cuffX + (dx * cos + dy * sin - cuffX) * blend,
-      cuffY + (dy * cos - dx * sin - cuffY) * blend);
+    return {
+      x: cuffX + (dx * cos + dy * sin - cuffX) * blend,
+      y: cuffY + (dy * cos - dx * sin - cuffY) * blend,
+    };
   }
 
   // The fill closes across the shoulder while the ink path leaves it open.
   // Connecting the two sides in the same path keeps arm and palm opaque.
-  return `M ${shoulderPoint(1, rx, ry)} Q ${point(rx, ry - length * 0.4)} ${point(rx, ry)}`
-    + `${arc} Q ${point(lx, ly - length * 0.4)} ${shoulderPoint(-1, lx, ly)}`;
+  const outer = shoulderPoint(1, rx, ry);
+  const inner = shoulderPoint(-1, lx, ly);
+  const path = `M ${point(outer.x, outer.y)} Q ${point(rx, ry - length * 0.4)} ${point(rx, ry)}`
+    + `${arc} Q ${point(lx, ly - length * 0.4)} ${point(inner.x, inner.y)}`;
+
+  // Fade the arm into the chest above the desk edge. The gradient bands run
+  // parallel to the edge, so a slanted arm never turns see-through over it.
+  const local = (x, y) => {
+    const dx = (x - paw.x) / unit;
+    const dy = (y - paw.y) / unit;
+    return { x: dx * cos + dy * sin, y: dy * cos - dx * sin };
+  };
+  const midX = (outer.x + inner.x) / 2;
+  const midY = (outer.y + inner.y) / 2;
+  const topX = paw.x + unit * (midX * cos - midY * sin);
+  const topY = paw.y + unit * (midX * sin + midY * cos);
+  const rise = (edgeY(topX) - topY) / unit;
+  // Too short a stretch above the edge to fade without a visible cut.
+  if (rise < edgeClearance + 2) return { path };
+  // Step along the edge's upward normal from just above the edge to the
+  // height of the shoulder.
+  const norm = Math.hypot(1, slope);
+  const startY = edgeY(topX) - edgeClearance * unit;
+  const span = (rise - edgeClearance) * unit / norm;
+  const from = local(topX, startY);
+  const to = local(topX + span * slope / norm, startY - span / norm);
+  return { path, fade: { x1: from.x, y1: from.y, x2: to.x, y2: to.y } };
 }
 
 function appendSvg(parent, tag, attributes = {}) {
@@ -172,21 +228,59 @@ function appendSvg(parent, tag, attributes = {}) {
   return element;
 }
 
+// Most attributes change every frame; remembering what was written avoids
+// reading the DOM back.
+const written = new WeakMap();
 function writeAttribute(element, attribute, value) {
-  if (element.getAttribute(attribute) !== value) element.setAttribute(attribute, value);
+  let attributes = written.get(element);
+  if (!attributes) written.set(element, attributes = new Map());
+  if (attributes.get(attribute) === value) return;
+  attributes.set(attribute, value);
+  element.setAttribute(attribute, value);
 }
 
-function createPawView(svg, defs, side) {
-  const clipId = `desk-paw-clip-${++nextClipId}`;
-  const clip = appendSvg(defs, 'clipPath', { id: clipId, 'data-paw-side': side, clipPathUnits: 'userSpaceOnUse' });
+// A paint that is opaque from the cuff and fades out at the shoulder. Both
+// gradients share one axis in the paw's coordinates.
+function appendFade(defs, id, color, axis) {
+  const gradient = appendSvg(defs, 'linearGradient', axis ? { id, href: `#${axis}` }
+    : { id, gradientUnits: 'userSpaceOnUse' });
+  appendSvg(gradient, 'stop', { offset: '0', 'stop-color': color });
+  appendSvg(gradient, 'stop', { offset: '1', 'stop-color': color, 'stop-opacity': '0' });
+  return { gradient, paint: `url(#${id})` };
+}
+
+function createPawView(svg, defs, shadows, shadowPaint, side) {
+  const id = `desk-paw-${side}-${++nextId}`;
+  const clip = appendSvg(defs, 'clipPath', { id: `${id}-clip`, clipPathUnits: 'userSpaceOnUse' });
   const clipShape = appendSvg(clip, 'path');
+  const furFade = appendFade(defs, `${id}-fur`, palette.fur);
+  const inkFade = appendFade(defs, `${id}-ink`, palette.ink, `${id}-fur`);
+
+  const shadow = appendSvg(shadows, 'ellipse', { fill: shadowPaint, opacity: '0' });
   const group = appendSvg(svg, 'g', { 'data-paw-side': side });
-  const stroke = { fill: 'none', stroke: inkColor, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
-  const fill = appendSvg(group, 'path', { 'data-paw-part': 'fill', fill: furColor });
-  const marking = appendSvg(group, 'path', { 'data-paw-part': 'marking', fill: markingColor, 'clip-path': `url(#${clipId})` });
-  const ink = appendSvg(group, 'path', { ...stroke, 'data-paw-part': 'ink', 'stroke-width': '1.25' });
-  const toes = appendSvg(group, 'path', { ...stroke, 'data-paw-part': 'toes', 'stroke-width': '0.95' });
-  return { side, group, clipShape, fill, marking, ink, toes, contour: null };
+  const stroke = { fill: 'none', stroke: palette.ink, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+  const fill = appendSvg(group, 'path', { 'data-paw-part': 'fill', fill: palette.fur });
+  const marking = appendSvg(group, 'path', { 'data-paw-part': 'marking', fill: palette.mitt, 'clip-path': `url(#${id}-clip)` });
+  const ink = appendSvg(group, 'path', { ...stroke, 'data-paw-part': 'ink', 'stroke-width': '1.4' });
+  const toes = appendSvg(group, 'path', { ...stroke, 'data-paw-part': 'toes', 'stroke-width': '1' });
+  return { side, group, clipShape, furFade, inkFade, shadow, fill, marking, ink, toes, contour: null };
+}
+
+// A soft shadow on the surface under the paw. It widens and fades as the paw
+// rises, and stays off the mouse, which is painted with its own shading.
+function updateShadow(view, paw, unit) {
+  const strength = paw.surface === 'mouse' ? 0 : clamp(1 - paw.lift / 15) * (paw.surface === 'keys' ? 0.85 : 1);
+  writeAttribute(view.shadow, 'opacity', number(strength));
+  if (!strength) return;
+  const sin = Math.sin(paw.angle);
+  const cos = Math.cos(paw.angle);
+  // Centre of the palm in paw coordinates, dropped onto the surface below.
+  const cx = paw.x + 6 * unit * sin;
+  const cy = paw.y - 6 * unit * cos + paw.lift * unit + 1.5 * unit;
+  writeAttribute(view.shadow, 'cx', number(cx / unit));
+  writeAttribute(view.shadow, 'cy', number(cy / unit));
+  writeAttribute(view.shadow, 'rx', number(12 + paw.lift * 0.35));
+  writeAttribute(view.shadow, 'ry', number(4 + paw.lift * 0.12));
 }
 
 function updatePaw(view, paw, desk, unit) {
@@ -205,10 +299,18 @@ function updatePaw(view, paw, desk, unit) {
     writeAttribute(view.toes, 'd', `${curvePath(toes.slice(0, 6))} ${curvePath(toes.slice(6))}`);
   }
 
-  const ink = wristInk(paw, view.contour, desk, unit, view.side === 'left');
+  const { path, fade } = wristInk(paw, view.contour, desk, unit, view.side === 'left');
   writeAttribute(view.group, 'transform', `translate(${point(paw.x / unit, paw.y / unit)}) rotate(${number(paw.angle * 180 / Math.PI)})`);
-  writeAttribute(view.fill, 'd', `${ink} Z`);
-  writeAttribute(view.ink, 'd', ink);
+  writeAttribute(view.fill, 'd', `${path} Z`);
+  writeAttribute(view.ink, 'd', path);
+
+  // Fade the arm into the chest. Painting with gradients rather than masking
+  // the group keeps the paws out of an offscreen compositing pass.
+  const { furFade, inkFade } = view;
+  if (fade) for (const name of ['x1', 'y1', 'x2', 'y2']) writeAttribute(furFade.gradient, name, number(fade[name]));
+  writeAttribute(view.fill, 'fill', fade ? furFade.paint : palette.fur);
+  writeAttribute(view.ink, 'stroke', fade ? inkFade.paint : palette.ink);
+  updateShadow(view, paw, unit);
 }
 
 export function createDeskPaws(svg) {
@@ -216,11 +318,17 @@ export function createDeskPaws(svg) {
     throw new Error('Could not initialize the desk paw SVG');
   }
   const defs = appendSvg(svg, 'defs');
-  const paws = [createPawView(svg, defs, 'left'), createPawView(svg, defs, 'right')];
+  const shadowId = `desk-paw-shadow-${++nextId}`;
+  const shade = appendSvg(defs, 'radialGradient', { id: shadowId });
+  appendSvg(shade, 'stop', { offset: '0', 'stop-color': palette.shadow, 'stop-opacity': '0.26' });
+  appendSvg(shade, 'stop', { offset: '0.6', 'stop-color': palette.shadow, 'stop-opacity': '0.12' });
+  appendSvg(shade, 'stop', { offset: '1', 'stop-color': palette.shadow, 'stop-opacity': '0' });
+  // Shadows lie on the desk, underneath both arms.
+  const shadows = appendSvg(svg, 'g', { 'data-paw-part': 'shadows' });
+  const paws = ['left', 'right'].map(side => createPawView(svg, defs, shadows, `url(#${shadowId})`, side));
   return (scene) => {
-    const { width, height, desk } = scene;
+    const { width, height, desk, unit } = scene;
     if (width <= 0 || height <= 0) return;
-    const unit = width / sceneWidth;
     writeAttribute(svg, 'viewBox', `0 0 ${sceneWidth} ${number(height / unit)}`);
     for (const paw of paws) updatePaw(paw, getPaw(scene, paw.side), desk, unit);
   };

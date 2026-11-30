@@ -143,18 +143,19 @@ body,
   width: 43.5%;
   aspect-ratio: 620 / 151;
   transform: rotate(8.4deg) skewX(-9deg);
-  container-type: inline-size;
+  translate: 0 var(--keyboard-dip, 0px);
 }
 
-/* Turn the key bed on the tabletop. The front lip of the case still faces
-   the viewer. The perspective maps the narrow and wide ends onto each other. */
-.keyboard-face {
+/* keyboard-view.js draws the key bed turned toward the cat. Until it is
+   ready, the painted keyboard is shown as is. */
+.keyboard-keys {
   position: absolute;
-  inset: 0;
-  background: center / 100% 100% url('./assets/keyboard.png');
-  clip-path: polygon(7.3% 3%, 92.7% 3%, 98.3% 77%, 1.7% 77%);
-  transform-origin: 50% 37.7%;
-  transform: perspective(52cqw) rotateZ(180deg) scaleY(1.414214) rotateX(-45deg);
+  display: block;
+  pointer-events: none;
+}
+
+.keyboard:not([data-keys]) .keyboard-keys {
+  visibility: hidden;
 }
 
 .keyboard img,
@@ -190,6 +191,9 @@ body,
   width: 53.5%;
   aspect-ratio: 256 / 182;
   translate: calc(-50% + var(--mouse-x, 0px)) calc(-50% + var(--mouse-y, 0px));
+  /* The paw holds the primary button, so the mouse swivels about that point. */
+  transform-origin: 57% 59.5%;
+  rotate: var(--mouse-turn, 0deg);
 }
 
 /* Only the near click plate travels; the wheel and case rest on the mat. */
@@ -214,41 +218,6 @@ body,
 .mouse-pad-near { left: 50%; top: 61%; }
 /* Inner toe on the primary button. The blue wheel is farther forward/left. */
 #mouse-contact { left: 57%; top: 59.5%; translate: 0 var(--button-dip, 0px); }
-
-.press-key {
-  position: absolute;
-  left: var(--key-x);
-  top: 30%;
-  width: 8%;
-  height: 16%;
-  border-radius: 30%;
-  overflow: hidden;
-  background: #755744;
-  opacity: 0;
-  transition: opacity 75ms ease-out;
-}
-
-.press-key-left { --key-x: 79%; }
-.press-key-right { --key-x: 42%; }
-
-/* Reuse the painted keyboard inside the 8% × 16% cap opening. */
-.press-key::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 1250%;
-  height: 625%;
-  background: center / contain no-repeat url('./assets/keyboard.png');
-  transform: translate(calc(0% - var(--key-x)), -30%) translateY(-1px);
-  filter: brightness(0.89);
-}
-
-.keyboard[data-left] .press-key-left,
-.keyboard[data-right] .press-key-right {
-  opacity: 1;
-  transition-duration: 18ms;
-}
 
 .feedback {
   position: absolute;
@@ -320,6 +289,5 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .portrait { animation: none; }
-  .keyboard .press-key { transition: none; }
   .feedback span { animation-name: fade-feedback; }
 }
